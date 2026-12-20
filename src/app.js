@@ -19,6 +19,7 @@ const app = express();
 
 const allowedOrigins = [
   "http://localhost:3000",
+  "https://dazzal-prodect-01-s38w.vercel.app",
   
   
 ];
