@@ -16,6 +16,7 @@ import {
 } from "../Controller/productHandeler.js";
 
 import upload from "../middlewares/upload.js"; // Import your existing upload middleware
+import { searchProducts } from "../Controller/searchHandeler.js";
 
 // তোমার existing upload middleware এখানে import করবে
 // import upload from "../Middleware/productUpload.js";
@@ -87,6 +88,7 @@ productRouter.get("/:productId/reviews", getProductReviews);
 
 // Get Review Summary
 productRouter.get("/:productId/reviews/summary", getReviewSummary);
+productRouter.get("/search/smart", searchProducts); // নতুন
 
 
 export default productRouter;
