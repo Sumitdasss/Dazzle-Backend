@@ -12,7 +12,6 @@ const colorSchema = new mongoose.Schema(
       required: true,
       trim: true,
     },
-
     code: {
       type: String,
       required: true,
@@ -34,13 +33,11 @@ const imageColorSchema = new mongoose.Schema(
       required: true,
       trim: true,
     },
-
     colorName: {
       type: String,
       required: true,
       trim: true,
     },
-
     colorCode: {
       type: String,
       default: "#d1d5db",
@@ -61,7 +58,6 @@ const variantColorSchema = new mongoose.Schema(
       trim: true,
       required: true,
     },
-
     code: {
       type: String,
       trim: true,
@@ -140,6 +136,7 @@ const variantSchema = new mongoose.Schema(
 const productSchema = new mongoose.Schema(
   {
     // BASIC INFORMATION
+
     name: {
       type: String,
       required: true,
@@ -164,39 +161,50 @@ const productSchema = new mongoose.Schema(
       default: "",
     },
 
+    // ======================================
     // CATEGORY INFORMATION
+    // ======================================
+
     category: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "Category",
+      ref: "MainCategory",
       default: null,
     },
 
     subCategory: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "Category",
+      ref: "SubCategory",
       default: null,
     },
 
     childCategory: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "Category",
+      ref: "ChildCategory",
       default: null,
     },
 
     subChildCategory: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "Category",
+      ref: "SubChildCategory",
       default: null,
     },
 
-    additionalCategories: [
-      {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "Category",
-      },
-    ],
+    // Mixed category levels:
+    // Store category IDs from different category models.
+    // Populate these individually when required.
+    additionalCategories: {
+      type: [
+        {
+          type: mongoose.Schema.Types.ObjectId,
+        },
+      ],
+      default: [],
+    },
 
+    // ======================================
     // BRAND INFORMATION
+    // ======================================
+
     brand: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Brand",
@@ -251,7 +259,10 @@ const productSchema = new mongoose.Schema(
       default: [],
     },
 
+    // ======================================
     // PRODUCT PRICING
+    // ======================================
+
     price: {
       type: Number,
       default: 0,
@@ -276,13 +287,19 @@ const productSchema = new mongoose.Schema(
       min: 0,
     },
 
+    // ======================================
     // PRODUCT SPECIFICATIONS
+    // ======================================
+
     specifications: {
       type: mongoose.Schema.Types.Mixed,
       default: {},
     },
 
+    // ======================================
     // PRODUCT DESCRIPTION SECTIONS
+    // ======================================
+
     descriptionSections: {
       type: [
         {
@@ -311,7 +328,10 @@ const productSchema = new mongoose.Schema(
       default: [],
     },
 
+    // ======================================
     // PRODUCT STATUS
+    // ======================================
+
     isActive: {
       type: Boolean,
       default: true,
@@ -332,7 +352,10 @@ const productSchema = new mongoose.Schema(
       default: false,
     },
 
+    // ======================================
     // SEO INFORMATION
+    // ======================================
+
     metaTitle: {
       type: String,
       default: "",
@@ -368,7 +391,7 @@ productSchema.index({ isFeatured: 1 });
 productSchema.index({ isTrending: 1 });
 
 // ==========================================
-// MODEL
+// MODEL REGISTRATION
 // ==========================================
 
 const Product =
