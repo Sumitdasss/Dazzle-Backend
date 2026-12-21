@@ -395,6 +395,40 @@ const normalizeVariants = (variants) =>
   });
 
 /* =====================================================
+   5.1 SPECIFICATION GROUPS VALIDATION
+   [{ category: "Memory", items: [{ key: "Internal", value: "256GB 12GB RAM" }] }]
+===================================================== */
+
+const normalizeSpecificationGroups = (groups) =>
+  groups
+    .map((group, index) => {
+      if (
+        !group ||
+        typeof group !== "object" ||
+        Array.isArray(group)
+      ) {
+        throw new Error(
+          `Specification group ${index + 1} must be an object`
+        );
+      }
+
+      const items = Array.isArray(group.items) ? group.items : [];
+
+      return {
+        category: cleanString(group.category),
+        items: items
+          .map((item) => ({
+            key: cleanString(item?.key),
+            value: cleanString(item?.value),
+          }))
+          // incomplete rows are dropped (key and value are required)
+          .filter((item) => item.key && item.value),
+      };
+    })
+    // groups without a category name or without rows are dropped
+    .filter((group) => group.category && group.items.length > 0);
+
+/* =====================================================
    6. ADD AND UPDATE PRODUCT
 ===================================================== */
 
@@ -482,6 +516,14 @@ const saveProduct = async (req, res, isUpdate = false) => {
       body,
       "specifications",
       getOldArray(existingProduct, "specifications")
+    );
+
+    const specificationGroups = normalizeSpecificationGroups(
+      parseArrayField(
+        body,
+        "specificationGroups",
+        getOldArray(existingProduct, "specificationGroups")
+      )
     );
 
     const keyFeatures = parseArrayField(
@@ -726,6 +768,7 @@ const colors = colorsInput.map((color) => {
       sizes: uniqueStrings(sizesInput),
       ram: uniqueStrings(ramInput),
       specifications,
+      specificationGroups,
       keyFeatures,
 
 descriptionSections: descriptionSectionsInput.map(
@@ -1521,7 +1564,7 @@ export const getPublicCompareProducts = async (req, res) => {
 
     const products = await Product.find(filter)
       .select(
-        "name slug sku brand price discountPrice image images specifications"
+        "name slug sku brand price discountPrice image images specifications specificationGroups"
       )
       .sort({ createdAt: -1, _id: -1 })
       .limit(8)
@@ -1593,6 +1636,63 @@ export const getProductById = async (req, res) => {
     });
   } catch (error) {
     console.error("GET PRODUCT BY ID ERROR:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to get product",
+    });
+  }
+};
+
+/* =====================================================
+   10.1 GET PRODUCT BY SLUG  (storefront details page)
+   GET /products/slug/:slug   (an ObjectId is accepted too)
+===================================================== */
+
+export const getProductBySlug = async (req, res) => {
+  try {
+    const slug = cleanString(req.params.slug);
+
+    if (!slug) {
+      return res.status(400).json({
+        success: false,
+        message: "Product slug is required",
+      });
+    }
+
+    const cacheKey = `by-slug:${slug.toLowerCase()}`;
+    const cached = await getCachedResponse(res, cacheKey);
+
+    if (cached.hit) {
+      return res.status(200).json(cached.data);
+    }
+
+    const filter = {
+      isActive: { $ne: false },
+      $or: [{ slug }, ...(isValidObjectId(slug) ? [{ _id: slug }] : [])],
+    };
+
+    const product = await Product.findOne(filter)
+      .populate("category", "name slug")
+      .populate("subCategory", "name slug")
+      .populate("childCategory", "name slug")
+      .populate("subChildCategory", "name slug")
+      .populate("additionalCategories", "name slug")
+      .lean();
+
+    if (!product) {
+      return res.status(404).json({
+        success: false,
+        message: "Product not found",
+      });
+    }
+
+    return sendCachedResponse(res, cacheKey, {
+      success: true,
+      product,
+    });
+  } catch (error) {
+    console.error("GET PRODUCT BY SLUG ERROR:", error);
 
     return res.status(500).json({
       success: false,

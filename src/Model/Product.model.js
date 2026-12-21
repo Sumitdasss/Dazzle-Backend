@@ -268,6 +268,37 @@ color: {
     ],
 
     // =========================
+    // SPECIFICATION GROUPS
+    // =========================
+    // Category (e.g. "Memory", "Main Camera", "Body") -> list of key/value rows
+    // e.g. { category: "Memory", items: [{ key: "Internal", value: "256GB 12GB RAM" }] }
+    specificationGroups: [
+      {
+        category: {
+          type: String,
+          required: true,
+          trim: true,
+        },
+
+        items: [
+          {
+            key: {
+              type: String,
+              required: true,
+              trim: true,
+            },
+
+            value: {
+              type: String,
+              required: true,
+              trim: true,
+            },
+          },
+        ],
+      },
+    ],
+
+    // =========================
     // RATING
     // =========================
 

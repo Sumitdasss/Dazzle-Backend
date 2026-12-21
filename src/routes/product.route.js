@@ -8,6 +8,7 @@ import {
   getProducts,
   getPublicCompareProducts,
   getProductById,
+  getProductBySlug,
   deleteProduct,
   createReview,
   getProductReviews,
@@ -15,16 +16,13 @@ import {
   getDesktopProducts,
 } from "../Controller/productHandeler.js";
 
-import upload from "../middlewares/upload.js"; // Import your existing upload middleware
+import upload from "../middlewares/upload.js";
 import { searchProducts } from "../Controller/searchHandeler.js";
-
-// তোমার existing upload middleware এখানে import করবে
-// import upload from "../Middleware/productUpload.js";
 
 const productRouter = express.Router();
 
 /* =========================================
-   PRODUCT CREATE & UPDATE
+   PRODUCT CREATE, UPDATE & DELETE
 ========================================= */
 
 // Add Product
@@ -52,9 +50,9 @@ productRouter.put(
 // Delete Product
 productRouter.delete("/:id", deleteProduct);
 
-
 /* =========================================
    PRODUCT GET ROUTES
+   (fixed paths first, "/:id" must stay last)
 ========================================= */
 
 // Get all products with filters
@@ -62,6 +60,9 @@ productRouter.get("/all", getAllProduct);
 
 // Get products with search and pagination
 productRouter.get("/search", getProducts);
+
+// Smart search
+productRouter.get("/search/smart", searchProducts);
 
 // Desktop products
 productRouter.get("/desktop", getDesktopProducts);
@@ -72,23 +73,27 @@ productRouter.get("/compare", getPublicCompareProducts);
 // Product costs for profit report
 productRouter.get("/costs/report", getProductCostsForReport);
 
-// Get single product
-productRouter.get("/:id", getProductById);
-
+// Single product by slug (storefront details page)
+productRouter.get("/slug/:slug", getProductBySlug);
 
 /* =========================================
    PRODUCT REVIEW ROUTES
 ========================================= */
 
-// Create Review
-productRouter.post("/:productId/reviews", createReview);
+// Create Product Review (up to 5 images, field name: "images")
+productRouter.post(
+  "/:productId/reviews",
+  upload.array("images", 5),
+  createReview
+);
 
 // Get Product Reviews
 productRouter.get("/:productId/reviews", getProductReviews);
 
 // Get Review Summary
 productRouter.get("/:productId/reviews/summary", getReviewSummary);
-productRouter.get("/search/smart", searchProducts); // নতুন
 
+// Single product by id (keep last, it matches any single segment)
+productRouter.get("/:id", getProductById);
 
 export default productRouter;
