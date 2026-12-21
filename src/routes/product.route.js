@@ -74,7 +74,7 @@ productRouter.get("/compare", getPublicCompareProducts);
 productRouter.get("/costs/report", getProductCostsForReport);
 
 // Single product by slug (storefront details page)
-productRouter.get("/slug/:slug", getProductBySlug);
+productRouter.get("/productslugs/:slug", getProductBySlug);
 
 /* =========================================
    PRODUCT REVIEW ROUTES
