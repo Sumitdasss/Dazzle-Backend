@@ -432,6 +432,7 @@ const normalizeSpecificationGroups = (groups) =>
    6. ADD AND UPDATE PRODUCT
 ===================================================== */
 
+
 const saveProduct = async (req, res, isUpdate = false) => {
   let isSaved = false;
 
@@ -464,6 +465,10 @@ const saveProduct = async (req, res, isUpdate = false) => {
         ? body[field]
         : existingProduct?.[field] ?? fallback;
 
+    // ======================================
+    // BASIC PRODUCT INFORMATION
+    // ======================================
+
     const name = cleanString(getValue("name"));
     const slug = cleanString(getValue("slug"));
 
@@ -472,7 +477,10 @@ const saveProduct = async (req, res, isUpdate = false) => {
 
     const price = parseNumber(getValue("price"), "price");
     const stock = parseNumber(getValue("stock"), "stock");
-    const costPrice = parseNumber(getValue("costPrice"), "costPrice");
+    const costPrice = parseNumber(
+      getValue("costPrice"),
+      "costPrice"
+    );
 
     const rawDiscountPrice = getValue("discountPrice", null);
 
@@ -493,6 +501,10 @@ const saveProduct = async (req, res, isUpdate = false) => {
       min: 0,
       max: 5,
     });
+
+    // ======================================
+    // ARRAY FIELDS
+    // ======================================
 
     const colorsInput = parseArrayField(
       body,
@@ -550,26 +562,15 @@ const saveProduct = async (req, res, isUpdate = false) => {
       getOldArray(existingProduct, "additionalCategories")
     );
 
-    const oldVariants = existingProduct?.variants || [];
+    // ======================================
+    // VARIANTS
+    // ======================================
 
-const variants = normalizeVariants(variantsInput).map(
-  (variant) => {
-    const oldVariant = oldVariants.find(
-      (item) =>
-        item.color?.image &&
-        item.color.image === variant.color?.image
-    );
+    const variants = normalizeVariants(variantsInput);
 
-    return {
-      ...variant,
-      color: {
-        ...variant.color,
-        imagePublicId:
-          oldVariant?.color?.imagePublicId || "",
-      },
-    };
-  }
-);
+    // ======================================
+    // ADDITIONAL CATEGORIES
+    // ======================================
 
     if (
       additionalCategoriesInput.some(
@@ -582,6 +583,10 @@ const variants = normalizeVariants(variantsInput).map(
     const additionalCategories = uniqueIds(
       additionalCategoriesInput
     );
+
+    // ======================================
+    // CATEGORY VALIDATION
+    // ======================================
 
     const categories = await validateCategories({
       category: getValue(
@@ -602,6 +607,10 @@ const variants = normalizeVariants(variantsInput).map(
       ),
     });
 
+    // ======================================
+    // DUPLICATE SLUG VALIDATION
+    // ======================================
+
     const duplicate = await Product.exists({
       slug,
       ...(isUpdate
@@ -610,209 +619,309 @@ const variants = normalizeVariants(variantsInput).map(
     });
 
     if (duplicate) {
-      throw new Error(`Product with slug "${slug}" already exists`);
+      throw new Error(
+        `Product with slug "${slug}" already exists`
+      );
     }
+
+    // ======================================
+    // CLOUDINARY UPLOADS
+    // ======================================
 
     const files = req.files || {};
 
- // Uploaded images with URL + Public ID
-const uploadedImages = (files.images || []).map((file) => ({
-  url: file.path,
-  publicId: file.filename,
-}));
+    const uploadedImages = (files.images || []).map((file) => ({
+      url: file.path,
+      publicId: file.filename,
+    }));
 
-const uploadedColorImages = (
-  files.colorImages || []
-).map((file) => ({
-  url: file.path,
-  publicId: file.filename,
-}));
+    const uploadedDescriptionImages = (
+      files.descriptionSectionImages || []
+    ).map((file) => ({
+      url: file.path,
+      publicId: file.filename,
+    }));
 
-const uploadedDescriptionImages = (
-  files.descriptionSectionImages || []
-).map((file) => ({
-  url: file.path,
-  publicId: file.filename,
-}));
+    // ======================================
+    // GALLERY IMAGE MANAGEMENT
+    // ======================================
 
-const oldImages = Array.isArray(existingProduct?.images)
-  ? existingProduct.images
-  : [];
+    const oldImages = Array.isArray(existingProduct?.images)
+      ? existingProduct.images
+      : [];
 
-const oldImagePublicIds = Array.isArray(
-  existingProduct?.imagePublicIds
-)
-  ? existingProduct.imagePublicIds
-  : [];
+    const oldImagePublicIds = Array.isArray(
+      existingProduct?.imagePublicIds
+    )
+      ? existingProduct.imagePublicIds
+      : [];
 
-const submittedExistingImages = parseJSON(
-  body.existingImages,
-  oldImages
-);
+    const submittedExistingImages = parseJSON(
+      body.existingImages,
+      oldImages
+    );
 
-if (!Array.isArray(submittedExistingImages)) {
-  throw new Error("Existing images must be an array");
-}
+    if (!Array.isArray(submittedExistingImages)) {
+      throw new Error("Existing images must be an array");
+    }
 
-const retainedImages = submittedExistingImages.filter(
-  (image) =>
-    typeof image === "string" && oldImages.includes(image)
-);
+    const retainedImages = submittedExistingImages.filter(
+      (image) =>
+        typeof image === "string" &&
+        oldImages.includes(image)
+    );
 
-const retainedImagePublicIds = retainedImages.map((image) => {
-  const index = oldImages.indexOf(image);
-  return oldImagePublicIds[index] || getPublicIdFromUrl(image);
-});
+    const retainedImagePublicIds = retainedImages.map((image) => {
+      const index = oldImages.indexOf(image);
 
-const images = [
-  ...retainedImages,
-  ...uploadedImages.map((item) => item.url),
-];
+      return (
+        oldImagePublicIds[index] ||
+        getPublicIdFromUrl(image)
+      );
+    });
 
-const imagePublicIds = [
-  ...retainedImagePublicIds,
-  ...uploadedImages.map((item) => item.publicId),
-];
+    const images = [
+      ...retainedImages,
+      ...uploadedImages.map((item) => item.url),
+    ];
 
-if (images.length === 0) {
-  throw new Error("At least one product image is required");
-}
+    const imagePublicIds = [
+      ...retainedImagePublicIds,
+      ...uploadedImages.map((item) => item.publicId),
+    ];
 
-let colorImageIndex = 0;
+    if (images.length === 0) {
+      throw new Error(
+        "At least one product image is required"
+      );
+    }
 
-const oldColors = existingProduct?.colors || [];
+    // ======================================
+    // PRODUCT COLORS
+    // No separate color image upload
+    // ======================================
 
-const colors = colorsInput.map((color) => {
-  const safeColor =
-    color &&
-    typeof color === "object" &&
-    !Array.isArray(color)
-      ? color
-      : { name: cleanString(color) };
+    const colors = colorsInput.map((color) => {
+      const safeColor =
+        color &&
+        typeof color === "object" &&
+        !Array.isArray(color)
+          ? color
+          : { name: cleanString(color) };
 
-  let image = cleanString(
-    safeColor.existingImage || safeColor.image || ""
-  );
+      return {
+        name: cleanString(safeColor.name),
+        code:
+          cleanString(safeColor.code) || "#000000",
+      };
+    });
 
-  let imagePublicId = "";
+    // ======================================
+    // GALLERY IMAGE COLOR MAPPING
+    // ======================================
 
-  // Find previous image ID
-  const oldColor = oldColors.find(
-    (item) => item.image === image
-  );
+    const imageColorsInput = parseArrayField(
+      body,
+      "imageColors",
+      getOldArray(existingProduct, "imageColors")
+    );
 
-  if (oldColor) {
-    imagePublicId = oldColor.imagePublicId || "";
-  }
+    const imageColors = imageColorsInput.map(
+      (item, index) => {
+        if (
+          !item ||
+          typeof item !== "object" ||
+          Array.isArray(item)
+        ) {
+          throw new Error(
+            `Image color ${index + 1} must be an object`
+          );
+        }
 
-  const needsNewImage =
-    toBoolean(safeColor.hasNewImage) ||
-    toBoolean(safeColor.imageFile) ||
-    !image;
+        let image = cleanString(item.image);
 
-  if (
-    needsNewImage &&
-    uploadedColorImages[colorImageIndex]
-  ) {
-    const uploaded = uploadedColorImages[colorImageIndex];
+        // New mapping can reference a gallery image by index
+        if (
+          item.imageIndex !== undefined &&
+          item.imageIndex !== null &&
+          item.imageIndex !== ""
+        ) {
+          const imageIndex = Number(item.imageIndex);
 
-    image = uploaded.url;
-    imagePublicId = uploaded.publicId;
+          if (
+            !Number.isInteger(imageIndex) ||
+            imageIndex < 0 ||
+            imageIndex >= images.length
+          ) {
+            throw new Error(
+              `Invalid gallery image index at row ${index + 1}`
+            );
+          }
 
-    colorImageIndex++;
-  }
+          image = images[imageIndex];
+        }
 
-  return {
-    ...safeColor,
-    name: cleanString(safeColor.name),
-    code: cleanString(safeColor.code) || "#000000",
-    image,
-    imagePublicId,
-  };
-});
+        // Mapping must reference an existing gallery image
+        if (!image || !images.includes(image)) {
+          throw new Error(
+            `Image color ${index + 1} must reference a product gallery image`
+          );
+        }
+
+        const colorName = cleanString(item.colorName);
+
+        if (!colorName) {
+          throw new Error(
+            `Color name is required at image mapping ${index + 1}`
+          );
+        }
+
+        return {
+          image,
+          colorName,
+          colorCode:
+            cleanString(item.colorCode) || "#000000",
+        };
+      }
+    );
+
+    // ======================================
+    // DISCOUNT CALCULATION
+    // ======================================
 
     const calculatedDiscountPercentage =
       discountPrice !== null && price > 0
         ? Number(
-            (((price - discountPrice) / price) * 100).toFixed(2)
+            (
+              ((price - discountPrice) / price) *
+              100
+            ).toFixed(2)
           )
         : 0;
 
     const discountPercentage =
       hasOwn(body, "discountPercentage") &&
       body.discountPercentage !== ""
-        ? parseNumber(body.discountPercentage, "discount percentage", {
-            min: 0,
-            max: 100,
-          })
+        ? parseNumber(
+            body.discountPercentage,
+            "discount percentage",
+            {
+              min: 0,
+              max: 100,
+            }
+          )
         : calculatedDiscountPercentage;
+
+    // ======================================
+    // DESCRIPTION SECTION IMAGES
+    // ======================================
+
+    const descriptionSections =
+      descriptionSectionsInput.map((section, index) => {
+        const oldSection = (
+          existingProduct?.descriptionSections || []
+        ).find(
+          (item) => item.image === section.image
+        );
+
+        let image = cleanString(section.image || "");
+
+        let imagePublicId =
+          oldSection?.imagePublicId || "";
+
+        const imageIndex = Number(section.imageIndex);
+
+        if (
+          section.imageIndex !== null &&
+          section.imageIndex !== undefined &&
+          section.imageIndex !== "" &&
+          Number.isInteger(imageIndex) &&
+          uploadedDescriptionImages[imageIndex]
+        ) {
+          const uploaded =
+            uploadedDescriptionImages[imageIndex];
+
+          image = uploaded.url;
+          imagePublicId = uploaded.publicId;
+        }
+
+        return {
+          title: cleanString(section.title),
+          description: cleanString(section.description),
+          image,
+          imagePublicId,
+        };
+      });
+
+    // ======================================
+    // PRODUCT DATA
+    // ======================================
 
     const productData = {
       name,
       slug,
-      description: cleanString(getValue("description")),
+
+      description: cleanString(
+        getValue("description")
+      ),
+
       shortDescription: cleanString(
         getValue("shortDescription")
       ),
+
       ...categories,
+
       additionalCategories,
+
       brand: cleanString(getValue("brand")),
-      brandSlug: slugify(cleanString(getValue("brand"))),
+
+      brandSlug: slugify(
+        cleanString(getValue("brand"))
+      ),
+
       price,
       discountPrice,
       discountPercentage,
       stock,
       costPrice,
+
       sku: cleanString(getValue("sku")),
+
+      // Color names and swatches
       colors,
+
+      // Gallery image -> color mapping
+      imageColors,
+
       sizes: uniqueStrings(sizesInput),
       ram: uniqueStrings(ramInput),
+
       specifications,
       specificationGroups,
       keyFeatures,
 
-descriptionSections: descriptionSectionsInput.map(
-  (section) => {
-    const oldSection = (
-      existingProduct?.descriptionSections || []
-    ).find((item) => item.image === section.image);
+      descriptionSections,
 
-    let image = cleanString(section.image || "");
-
-    let imagePublicId = oldSection?.imagePublicId || "";
-
-    const imageIndex = Number(section.imageIndex);
-
-    if (
-      section.imageIndex !== null &&
-      section.imageIndex !== undefined &&
-      Number.isInteger(imageIndex) &&
-      uploadedDescriptionImages[imageIndex]
-    ) {
-      const uploaded = uploadedDescriptionImages[imageIndex];
-
-      image = uploaded.url;
-      imagePublicId = uploaded.publicId;
-    }
-
-    return {
-      title: cleanString(section.title),
-      description: cleanString(section.description),
-      image,
-      imagePublicId,
-    };
-  }
-),
-
+      // Variants no longer store separate color images
       variants,
+
       rating,
-      metaTitle: cleanString(getValue("metaTitle")),
+
+      metaTitle: cleanString(
+        getValue("metaTitle")
+      ),
+
       metaDescription: cleanString(
         getValue("metaDescription")
       ),
+
       images,
       imagePublicIds,
     };
+
+    // ======================================
+    // BOOLEAN FIELDS
+    // ======================================
 
     const booleanFields = [
       ["isActive", true],
@@ -830,68 +939,99 @@ descriptionSections: descriptionSectionsInput.map(
           : defaultValue;
       }
     }
-const oldPublicIds = collectPublicIds(existingProduct);
+
+    // ======================================
+    // OLD CLOUDINARY PUBLIC IDS
+    // ======================================
+
+    const oldPublicIds = collectPublicIds(
+      existingProduct
+    );
+
+    // ======================================
+    // SAVE PRODUCT
+    // ======================================
 
     let product;
 
-if (isUpdate) {
-  existingProduct.set(productData);
-  product = await existingProduct.save();
-} else {
-  product = await Product.create(productData);
-}
+    if (isUpdate) {
+      existingProduct.set(productData);
+      product = await existingProduct.save();
+    } else {
+      product = await Product.create(productData);
+    }
 
-isSaved = true;
+    isSaved = true;
 
-// ======================================
-// DELETE OLD CLOUDINARY IMAGES
-// ======================================
+    // ======================================
+    // DELETE REMOVED CLOUDINARY IMAGES
+    // ======================================
 
-let cloudinaryResult = { deletedImages: 0, failedDeletes: [] };
+    let cloudinaryResult = {
+      deletedImages: 0,
+      failedDeletes: [],
+    };
 
-if (isUpdate) {
-  const newPublicIds = collectPublicIds(product);
+    if (isUpdate) {
+      const newPublicIds = collectPublicIds(product);
 
-  // Only delete images no longer used by this product
-  cloudinaryResult = await destroyImages(
-    oldPublicIds.filter((publicId) => !newPublicIds.includes(publicId))
-  );
-}
+      const removedPublicIds = oldPublicIds.filter(
+        (publicId) => !newPublicIds.includes(publicId)
+      );
 
-// ======================================
-// CLEAR CACHE
-// ======================================
+      cloudinaryResult = await destroyImages(
+        removedPublicIds
+      );
+    }
 
-await clearProductCache();
+    // ======================================
+    // CLEAR PRODUCT CACHE
+    // ======================================
 
-return res.status(isUpdate ? 200 : 201).json({
-  success: true,
-  message: isUpdate
-    ? "Product updated successfully"
-    : "Product added successfully",
+    await clearProductCache();
 
-  cloudinary: cloudinaryResult,
+    return res.status(isUpdate ? 200 : 201).json({
+      success: true,
 
-  product,
-});
+      message: isUpdate
+        ? "Product updated successfully"
+        : "Product added successfully",
+
+      cloudinary: cloudinaryResult,
+
+      product,
+    });
   } catch (error) {
     console.error(
-      isUpdate ? "UPDATE PRODUCT ERROR:" : "ADD PRODUCT ERROR:",
+      isUpdate
+        ? "UPDATE PRODUCT ERROR:"
+        : "ADD PRODUCT ERROR:",
       error
     );
 
-    // Product was not saved, so remove the newly uploaded images
+    // ======================================
+    // CLEAN UP NEW UPLOADS IF SAVE FAILED
+    // ======================================
+
     if (!isSaved) {
-      await destroyImages(
-        Object.values(req.files || {})
-          .flat()
-          .map((file) => file.filename)
-      );
+      const uploadedPublicIds = Object.values(
+        req.files || {}
+      )
+        .flat()
+        .map((file) => file.filename)
+        .filter(Boolean);
+
+      if (uploadedPublicIds.length) {
+        await destroyImages(
+          [...new Set(uploadedPublicIds)]
+        );
+      }
     }
 
     if (error.code === 11000) {
       const field =
-        Object.keys(error.keyPattern || {})[0] || "field";
+        Object.keys(error.keyPattern || {})[0] ||
+        "field";
 
       return res.status(400).json({
         success: false,
@@ -903,11 +1043,14 @@ return res.status(isUpdate ? 200 : 201).json({
       return res.status(400).json({
         success: false,
         message: "Product validation failed",
-        errors: Object.values(error.errors).map((item) => ({
-          field: item.path,
-          message: item.message,
-          value: item.value,
-        })),
+
+        errors: Object.values(error.errors).map(
+          (item) => ({
+            field: item.path,
+            message: item.message,
+            value: item.value,
+          })
+        ),
       });
     }
 
@@ -920,10 +1063,12 @@ return res.status(isUpdate ? 200 : 201).json({
 
     return res.status(error.statusCode || 400).json({
       success: false,
-      message: error.message || "Product operation failed",
+      message:
+        error.message || "Product operation failed",
     });
   }
 };
+
 
 
 /* =====================================================

@@ -1,11 +1,145 @@
+
 import mongoose from "mongoose";
+
+// ==========================================
+// COLOR SCHEMA
+// ==========================================
+
+const colorSchema = new mongoose.Schema(
+  {
+    name: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+
+    code: {
+      type: String,
+      required: true,
+      trim: true,
+      default: "#d1d5db",
+    },
+  },
+  { _id: false }
+);
+
+// ==========================================
+// IMAGE COLOR MAPPING SCHEMA
+// ==========================================
+
+const imageColorSchema = new mongoose.Schema(
+  {
+    image: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+
+    colorName: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+
+    colorCode: {
+      type: String,
+      default: "#d1d5db",
+      trim: true,
+    },
+  },
+  { _id: false }
+);
+
+// ==========================================
+// VARIANT COLOR SCHEMA
+// ==========================================
+
+const variantColorSchema = new mongoose.Schema(
+  {
+    name: {
+      type: String,
+      trim: true,
+      required: true,
+    },
+
+    code: {
+      type: String,
+      trim: true,
+      default: "#d1d5db",
+    },
+  },
+  { _id: false }
+);
+
+// ==========================================
+// PRODUCT VARIANT SCHEMA
+// ==========================================
+
+const variantSchema = new mongoose.Schema(
+  {
+    color: {
+      type: variantColorSchema,
+      required: true,
+    },
+
+    variantName: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+
+    region: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+
+    ram: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+
+    storage: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+
+    stock: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    costPrice: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    price: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    sku: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+  },
+  { _id: true }
+);
+
+// ==========================================
+// PRODUCT SCHEMA
+// ==========================================
 
 const productSchema = new mongoose.Schema(
   {
-    // =========================
-    // BASIC
-    // =========================
-
+    // BASIC INFORMATION
     name: {
       type: String,
       required: true,
@@ -16,12 +150,13 @@ const productSchema = new mongoose.Schema(
       type: String,
       required: true,
       unique: true,
+      lowercase: true,
       trim: true,
     },
 
     description: {
       type: String,
-      
+      default: "",
     },
 
     shortDescription: {
@@ -29,313 +164,154 @@ const productSchema = new mongoose.Schema(
       default: "",
     },
 
-    // =========================
-    // 4 LEVEL CATEGORY
-    // =========================
-
+    // CATEGORY INFORMATION
     category: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "MainCategory",
-      required: true,
+      ref: "Category",
+      default: null,
     },
 
     subCategory: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "SubCategory",
+      ref: "Category",
       default: null,
     },
 
     childCategory: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "ChildCategory",
+      ref: "Category",
       default: null,
     },
 
     subChildCategory: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "SubChildCategory",
+      ref: "Category",
       default: null,
     },
-
-    // =========================
-    // ADDITIONAL CATEGORIES
-    // =========================
 
     additionalCategories: [
       {
         type: mongoose.Schema.Types.ObjectId,
-        ref: "MainCategory",
+        ref: "Category",
       },
     ],
 
-    // =========================
-    // BRAND
-    // =========================
-
+    // BRAND INFORMATION
     brand: {
-      type: String,
-      default: "",
-      trim: true,
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Brand",
+      default: null,
     },
 
     brandSlug: {
-  type: String,
-  default: "",
-  trim: true,
-  lowercase: true,
-},
+      type: String,
+      trim: true,
+      lowercase: true,
+      default: "",
+    },
 
-    // =========================
-    // PRICE
-    // =========================
+    // ======================================
+    // PRODUCT GALLERY
+    // ======================================
 
+    images: {
+      type: [String],
+      default: [],
+    },
+
+    imagePublicIds: {
+      type: [String],
+      default: [],
+    },
+
+    // ======================================
+    // GALLERY IMAGE COLOR ASSIGNMENT
+    // ======================================
+
+    imageColors: {
+      type: [imageColorSchema],
+      default: [],
+    },
+
+    // ======================================
+    // AVAILABLE PRODUCT COLORS
+    // ======================================
+
+    colors: {
+      type: [colorSchema],
+      default: [],
+    },
+
+    // ======================================
+    // PRODUCT VARIANTS
+    // ======================================
+
+    variants: {
+      type: [variantSchema],
+      default: [],
+    },
+
+    // PRODUCT PRICING
     price: {
       type: Number,
-      required: true,
+      default: 0,
       min: 0,
     },
-    costPrice: {
-  type: Number,
-  required: false,
-  default: 0,
-  min: 0,
-},
 
     discountPrice: {
       type: Number,
-      default: null,
-      min: 0,
-    },
-
-    discountPercentage: {
-      type: Number,
-      default: 0,
-      min: 0,
-      max: 100,
-    },
-
-    // =========================
-    // STOCK
-    // =========================
-
-    stock: {
-      type: Number,
-
-      min: 0,
-    },
-
-    sku: {
-      type: String,
-      default: "",
-      trim: true,
-    },
-
-    // =========================
-    // COLORS
-    // =========================
-
-   colors: [
-  {
-    name: {
-      type: String,
-      trim: true,
-    },
-    code: {
-      type: String,
-      trim: true,
-    },
-    image: {
-      type: String,
-      trim: true,
-      default: "",
-    },
-    imagePublicId: {
-      type: String,
-      default: "",
-    },
-  },
-],
-
-    // =========================
-    // VARIANTS
-    // =========================
-variants: [
-  {
-color: {
-  name: {
-    type: String,
-    default: "",
-  },
-  code: {
-    type: String,
-    default: "",
-  },
-  image: {
-    type: String,
-    default: "",
-  },
-  imagePublicId: {
-    type: String,
-    default: "",
-  },
-},
-
-    // Variant name, e.g. "China Variant", "Global Variant", "Official"
-    variantName: {
-      type: String,
-      default: "",
-      trim: true,
-    },
-
-    // Region / reason name, e.g. "China", "Global", "India", "Japan (JP)"
-    region: {
-      type: String,
-      default: "",
-      trim: true,
-    },
-
-    ram: {
-      type: String,
-      default: "",
-    },
-
-    storage: {
-      type: String,
-      default: "",
-    },
-
-    stock: {
-      type: Number,
       default: 0,
       min: 0,
     },
 
-    // আগে মিসিং ছিল
     costPrice: {
       type: Number,
       default: 0,
       min: 0,
     },
 
-    price: {
-      type: Number,
-      min: 0,
-    },
-
-    sku: {
-      type: String,
-      default: "",
-    },
-  },
-],
-
-    // =========================
-    // SIZES
-    // =========================
-
-    sizes: {
-      type: [String],
-      default: [],
-    },
-
-    // =========================
-    // RAM / MEMORY
-    // =========================
-
-    ram: {
-      type: [String],
-      default: [],
-    },
-
-    // =========================
-    // SPECIFICATIONS
-    // =========================
-
-    specifications: [
-      {
-        key: {
-          type: String,
-          required: true,
-          trim: true,
-        },
-
-        value: {
-          type: String,
-          required: true,
-          trim: true,
-        },
-      },
-    ],
-
-    // =========================
-    // SPECIFICATION GROUPS
-    // =========================
-    // Category (e.g. "Memory", "Main Camera", "Body") -> list of key/value rows
-    // e.g. { category: "Memory", items: [{ key: "Internal", value: "256GB 12GB RAM" }] }
-    specificationGroups: [
-      {
-        category: {
-          type: String,
-          required: true,
-          trim: true,
-        },
-
-        items: [
-          {
-            key: {
-              type: String,
-              required: true,
-              trim: true,
-            },
-
-            value: {
-              type: String,
-              required: true,
-              trim: true,
-            },
-          },
-        ],
-      },
-    ],
-
-    // =========================
-    // RATING
-    // =========================
-
-    rating: {
+    stock: {
       type: Number,
       default: 0,
       min: 0,
-      max: 5,
     },
 
-    // =========================
-    // STATUS
-    // =========================
-keyFeatures: {
-  type: [String],
-  default: [],
-},
-descriptionSections: [
-  {
-    title: {
-      type: String,
-      trim: true,
+    // PRODUCT SPECIFICATIONS
+    specifications: {
+      type: mongoose.Schema.Types.Mixed,
+      default: {},
     },
-    description: {
-      type: String,
-      trim: true,
+
+    // PRODUCT DESCRIPTION SECTIONS
+    descriptionSections: {
+      type: [
+        {
+          title: {
+            type: String,
+            trim: true,
+            default: "",
+          },
+
+          description: {
+            type: String,
+            default: "",
+          },
+
+          image: {
+            type: String,
+            default: "",
+          },
+
+          imagePublicId: {
+            type: String,
+            default: "",
+          },
+        },
+      ],
+      default: [],
     },
-    image: {
-      type: String,
-      default: "",
-    },
-    imagePublicId: {
-      type: String,
-      default: "",
-    },
-  },
-],
+
+    // PRODUCT STATUS
     isActive: {
       type: Boolean,
       default: true,
@@ -351,25 +327,12 @@ descriptionSections: [
       default: false,
     },
 
-    isNew: {
-      type: Boolean,
-      default: false,
-    },
-
-    isBrand: {
-      type: Boolean,
-      default: false,
-    },
-
     isBestSeller: {
       type: Boolean,
       default: false,
     },
 
-    // =========================
-    // SEO
-    // =========================
-
+    // SEO INFORMATION
     metaTitle: {
       type: String,
       default: "",
@@ -380,66 +343,36 @@ descriptionSections: [
       default: "",
     },
 
-    // =========================
-    // IMAGES
-    // =========================
-
-    images: {
-  type: [String],
-  default: [],
-},
-
-imagePublicIds: {
-  type: [String],
-  default: [],
-},
+    metaKeywords: {
+      type: [String],
+      default: [],
+    },
   },
   {
     timestamps: true,
-  },
-);
-productSchema.index({ createdAt: -1 });
-productSchema.index({ createdAt: -1, _id: -1 });
-
-productSchema.index({ name: 1 });
-productSchema.index({ sku: 1 });
-productSchema.index({ brandSlug: 1, isActive: 1 });
-
-// Homepage sections: Featured / Trending / Top Selling / New Arrivals / Brand Products
-productSchema.index({ isActive: 1, isFeatured: 1, createdAt: -1 });
-productSchema.index({ isActive: 1, isTrending: 1, createdAt: -1 });
-productSchema.index({ isActive: 1, isBestSeller: 1, createdAt: -1 });
-productSchema.index({ isActive: 1, isNew: 1, createdAt: -1 });
-productSchema.index({ isActive: 1, isBrand: 1, createdAt: -1 });
-
-// =========================
-// BRAND SLUG (auto)
-// =========================
-// অবশ্যই mongoose.model(...) এর আগে থাকতে হবে, নইলে hook চলে না।
-// Controller ও frontend এর slugify এর সাথে হুবহু একই।
-const slugifyBrand = (value) =>
-  String(value || "")
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-
-// save() / create() এর সময়
-productSchema.pre("validate", function () {
-  this.brandSlug = slugifyBrand(this.brand);
-});
-
-// findByIdAndUpdate / findOneAndUpdate এর সময়
-productSchema.pre("findOneAndUpdate", function () {
-  const update = this.getUpdate() || {};
-  const target = update.$set || update;
-
-  if (typeof target.brand === "string") {
-    target.brandSlug = slugifyBrand(target.brand);
+    minimize: false,
   }
-});
+);
+
+// ==========================================
+// INDEXES
+// ==========================================
+
+productSchema.index({ category: 1 });
+productSchema.index({ subCategory: 1 });
+productSchema.index({ childCategory: 1 });
+productSchema.index({ subChildCategory: 1 });
+productSchema.index({ brandSlug: 1 });
+productSchema.index({ isActive: 1 });
+productSchema.index({ isFeatured: 1 });
+productSchema.index({ isTrending: 1 });
+
+// ==========================================
+// MODEL
+// ==========================================
 
 const Product =
-  mongoose.models.Product || mongoose.model("Product", productSchema);
+  mongoose.models.Product ||
+  mongoose.model("Product", productSchema);
 
 export default Product;
