@@ -1,4 +1,4 @@
-
+dotenv.config();
 import dotenv from "dotenv";
 import express from "express";
 
@@ -10,7 +10,7 @@ import createSession from "./Config/session.js";
 
 import router from "./routes/index.js";
 
-dotenv.config();
+
 
 dns.setServers(["8.8.8.8", "1.1.1.1"]);
 
