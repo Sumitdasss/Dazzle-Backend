@@ -1,9 +1,13 @@
-import express from "express";
+
 import dotenv from "dotenv";
+import express from "express";
+
 import dns from "dns";
 import cors from "cors";
 
 import connectDB from "./Config/database.js";
+import createSession from "./Config/session.js";
+
 import router from "./routes/index.js";
 
 dotenv.config();
@@ -11,6 +15,18 @@ dotenv.config();
 dns.setServers(["8.8.8.8", "1.1.1.1"]);
 
 const app = express();
+
+// ========================================
+// TRUST PROXY
+// ========================================
+
+if (process.env.NODE_ENV === "production") {
+  app.set("trust proxy", 1);
+}
+
+// ========================================
+// CORS CONFIGURATION
+// ========================================
 
 const allowedOrigins = [
   "http://localhost:3000",
@@ -25,17 +41,58 @@ const corsOptions = {
     }
 
     console.log("Blocked CORS origin:", origin);
+
     return callback(new Error("Not allowed by CORS"));
   },
+
   credentials: true,
-  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-  allowedHeaders: ["Content-Type", "Authorization"],
+
+  methods: [
+    "GET",
+    "POST",
+    "PUT",
+    "PATCH",
+    "DELETE",
+    "OPTIONS",
+  ],
+
+  allowedHeaders: [
+    "Content-Type",
+    "Authorization",
+  ],
 };
 
 app.use(cors(corsOptions));
-app.use(express.json());
+
+// ========================================
+// BODY PARSER
+// ========================================
+
+app.use(express.json({ limit: "1mb" }));
+
+app.use(express.urlencoded({ extended: true }));
+
+// ========================================
+// DATABASE
+// ========================================
+
+connectDB();
+
+// ========================================
+// SESSION CONFIGURATION
+// ========================================
+
+app.use(createSession());
+
+// ========================================
+// API ROUTES
+// ========================================
 
 app.use("/api", router);
+
+// ========================================
+// HOME ROUTE
+// ========================================
 
 app.get("/", (req, res) => {
   res.status(200).json({
@@ -44,6 +101,24 @@ app.get("/", (req, res) => {
   });
 });
 
-connectDB();
+// ========================================
+// GLOBAL ERROR HANDLER
+// ========================================
+
+app.use((err, req, res, next) => {
+  console.error("Backend Error:", err);
+
+  if (res.headersSent) {
+    return next(err);
+  }
+
+  res.status(err.statusCode || 500).json({
+    success: false,
+    message:
+      err.statusCode && err.statusCode < 500
+        ? err.message
+        : "Internal Server Error",
+  });
+});
 
 export default app;
