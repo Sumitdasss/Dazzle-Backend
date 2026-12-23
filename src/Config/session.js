@@ -4,19 +4,22 @@ import MongoStore from "connect-mongo";
 
 const createSession = () => {
   const mongoUrl = process.env.DB_URL;
+  const sessionSecret = process.env.SESSION_SECRET;
 
   if (!mongoUrl) {
     throw new Error("DB_URL is missing in environment variables");
   }
 
-  if (!process.env.SESSION_SECRET) {
+  if (!sessionSecret) {
     throw new Error("SESSION_SECRET is missing in environment variables");
   }
+
+  const isProduction = process.env.NODE_ENV === "production";
 
   return session({
     name: process.env.SESSION_NAME || "dazzle.sid",
 
-    secret: process.env.SESSION_SECRET,
+    secret: sessionSecret,
 
     resave: false,
 
@@ -24,28 +27,24 @@ const createSession = () => {
 
     rolling: true,
 
+    proxy: isProduction,
+
     store: MongoStore.create({
       mongoUrl,
-
       collectionName: "sessions",
-
       ttl: 7 * 24 * 60 * 60,
-
       autoRemove: "native",
-
-      touchAfter: 24 * 3600,
+      touchAfter: 24 * 60 * 60,
     }),
 
     cookie: {
       httpOnly: true,
 
-      secure: process.env.SESSION_SECURE === "true",
+      secure: isProduction,
 
-      sameSite: process.env.SESSION_SAME_SITE || "lax",
+      sameSite: isProduction ? "none" : "lax",
 
-      maxAge:
-        Number(process.env.SESSION_MAX_AGE) ||
-        7 * 24 * 60 * 60 * 1000,
+      maxAge: 7 * 24 * 60 * 60 * 1000,
 
       path: "/",
     },
