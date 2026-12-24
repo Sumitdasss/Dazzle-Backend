@@ -17,7 +17,10 @@ const userSchema = new mongoose.Schema(
       lowercase: true,
       trim: true,
     },
-
+addresses: {
+  type: [addressSchema],
+  default: [],
+},
     phone: {
       type: String,
       required: [true, "Phone number is required"],
@@ -97,9 +100,60 @@ resetPasswordFailedAttempts: {
   }
 );
 
+
+
+
+
+
 // Unique indexes
 userSchema.index({ email: 1 }, { unique: true });
 userSchema.index({ phone: 1 }, { unique: true });
+
+
+const addressSchema = new mongoose.Schema(
+  {
+    fullName: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    phone: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    division: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    district: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    area: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    fullAddress: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    postalCode: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+    isDefault: {
+      type: Boolean,
+      default: true,
+    },
+  },
+  { timestamps: true }
+);
 
 const User = mongoose.model("User", userSchema);
 

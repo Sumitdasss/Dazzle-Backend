@@ -8,6 +8,11 @@ import {
   getMe,
   getMyProfile,
   updateMyProfile,
+  addAddress,
+  getAddresses,
+  updateAddress,
+  deleteAddress,
+  setDefaultAddress,
 } from "../Controller/Auth.controller.js";
 
 
@@ -39,5 +44,22 @@ AuthRouter.get("/me", isAuthenticated, getMe);
 AuthRouter.get("/my-profile", isAuthenticated, getMyProfile);
 AuthRouter.patch("/update-my-profile", isAuthenticated, updateMyProfile);
 AuthRouter.post("/logout", isAuthenticated, logout);
+
+AuthRouter.post("/add-address", isAuthenticated, addAddress);
+
+AuthRouter.get("/getaddresses", isAuthenticated, getAddresses);
+
+AuthRouter.patch("/update-address/:addressId", isAuthenticated, updateAddress);
+
+AuthRouter.delete("/delete-address/:addressId", isAuthenticated, deleteAddress);
+
+AuthRouter.patch(
+  "/set-default-address/:addressId",
+  isAuthenticated,
+  setDefaultAddress
+);
+
+
+
 
 export default AuthRouter;
