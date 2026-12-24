@@ -1,6 +1,70 @@
 
 import mongoose from "mongoose";
 
+// ==========================================
+// ADDRESS SCHEMA
+// ==========================================
+
+const addressSchema = new mongoose.Schema(
+  {
+    fullName: {
+      type: String,
+      required: true,
+      trim: true,
+      minlength: 2,
+      maxlength: 100,
+    },
+
+    phone: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+
+    division: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+
+    district: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+
+    area: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+
+    fullAddress: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+
+    postalCode: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+
+    isDefault: {
+      type: Boolean,
+      default: false,
+    },
+  },
+  {
+    timestamps: true,
+  }
+);
+
+// ==========================================
+// USER SCHEMA
+// ==========================================
+
 const userSchema = new mongoose.Schema(
   {
     fullName: {
@@ -17,62 +81,77 @@ const userSchema = new mongoose.Schema(
       lowercase: true,
       trim: true,
     },
-addresses: {
-  type: [addressSchema],
-  default: [],
-},
+
     phone: {
       type: String,
       required: [true, "Phone number is required"],
       trim: true,
     },
 
-   resetPasswordOTP: {
-  type: String,
-  default: null,
-  select: false,
-},
+    // CUSTOMER ADDRESSES
+    addresses: {
+      type: [addressSchema],
+      default: [],
+    },
 
-resetPasswordOTPExpires: {
-  type: Date,
-  default: null,
-  select: false,
-},
+    // PASSWORD RESET OTP
+    resetPasswordOTP: {
+      type: String,
+      default: null,
+      select: false,
+    },
 
-resetPasswordAttempts: {
-  type: Number,
-  default: 0,
-  select: false,
-},
+    resetPasswordOTPExpires: {
+      type: Date,
+      default: null,
+      select: false,
+    },
 
-resetPasswordToken: {
-  type: String,
-  default: null,
-  select: false,
-},
+    resetPasswordAttempts: {
+      type: Number,
+      default: 0,
+      select: false,
+    },
 
-resetPasswordTokenExpires: {
-  type: Date,
-  default: null,
-  select: false,
-},
-resetPasswordFailedAttempts: {
-  type: Number,
-  default: 0,
-  select: false,
-},
+    resetPasswordFailedAttempts: {
+      type: Number,
+      default: 0,
+      select: false,
+    },
+
+    resetPasswordToken: {
+      type: String,
+      default: null,
+      select: false,
+    },
+
+    resetPasswordTokenExpires: {
+      type: Date,
+      default: null,
+      select: false,
+    },
+
+    // PASSWORD
     password: {
       type: String,
       required: true,
       select: false,
     },
 
+    // USER ROLE
     role: {
       type: String,
-      enum: ["customer", "admin", "subadmin", "employee", "order_manager"],
+      enum: [
+        "customer",
+        "admin",
+        "subadmin",
+        "employee",
+        "order_manager",
+      ],
       default: "customer",
     },
 
+    // ACCOUNT STATUS
     status: {
       type: String,
       enum: ["active", "blocked"],
@@ -100,60 +179,16 @@ resetPasswordFailedAttempts: {
   }
 );
 
+// ==========================================
+// INDEXES
+// ==========================================
 
-
-
-
-
-// Unique indexes
 userSchema.index({ email: 1 }, { unique: true });
 userSchema.index({ phone: 1 }, { unique: true });
 
-
-const addressSchema = new mongoose.Schema(
-  {
-    fullName: {
-      type: String,
-      required: true,
-      trim: true,
-    },
-    phone: {
-      type: String,
-      required: true,
-      trim: true,
-    },
-    division: {
-      type: String,
-      required: true,
-      trim: true,
-    },
-    district: {
-      type: String,
-      required: true,
-      trim: true,
-    },
-    area: {
-      type: String,
-      required: true,
-      trim: true,
-    },
-    fullAddress: {
-      type: String,
-      required: true,
-      trim: true,
-    },
-    postalCode: {
-      type: String,
-      default: "",
-      trim: true,
-    },
-    isDefault: {
-      type: Boolean,
-      default: true,
-    },
-  },
-  { timestamps: true }
-);
+// ==========================================
+// MODEL
+// ==========================================
 
 const User = mongoose.model("User", userSchema);
 
