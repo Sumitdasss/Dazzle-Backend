@@ -1,6 +1,6 @@
 
 import AuthService from "../services/Auth.service.js";
-
+import User from "../Model/User.model.js";
 // =================================
 // REGISTER
 // =================================

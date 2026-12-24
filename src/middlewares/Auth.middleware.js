@@ -1,6 +1,10 @@
 
 import User from "../Model/User.model.js";
 
+// =================================
+// AUTHENTICATION
+// =================================
+
 export const isAuthenticated = async (req, res, next) => {
   try {
     if (!req.session?.userId) {
@@ -11,20 +15,22 @@ export const isAuthenticated = async (req, res, next) => {
     }
 
     const user = await User.findById(req.session.userId)
-      .select("_id role status");
+      .select("-password");
 
     if (!user || user.status !== "active") {
-      return req.session.destroy(() => {
-        res.status(401).json({
+      return req.session.destroy((error) => {
+        if (error) return next(error);
+
+        res.clearCookie(process.env.SESSION_NAME || "dazzle.sid");
+
+        return res.status(401).json({
           success: false,
           message: "Session expired or account inactive",
         });
       });
     }
 
-    // Keep role synchronized with database
     req.session.role = user.role;
-
     req.user = user;
 
     next();
