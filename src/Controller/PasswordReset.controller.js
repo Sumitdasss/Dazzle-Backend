@@ -4,25 +4,16 @@ import bcrypt from "bcryptjs";
 import mongoose from "mongoose";
 
 import User from "../Model/User.model.js";
-import { sendPasswordResetOTP } from "../services/Email.service.js";
+import { sendPasswordResetLink } from "../services/Email.service.js";
 
-const OTP_EXPIRY = 10 * 60 * 1000;
 const TOKEN_EXPIRY = 10 * 60 * 1000;
-const MAX_OTP_ATTEMPTS = 5;
-const MAX_OTP_RESENDS = 3;
+
+// ==========================================
+// HASH TOKEN
+// ==========================================
 
 const hashValue = (value) =>
   crypto.createHash("sha256").update(value).digest("hex");
-
-const safeCompare = (a, b) => {
-  const first = Buffer.from(a, "hex");
-  const second = Buffer.from(b, "hex");
-
-  return (
-    first.length === second.length &&
-    crypto.timingSafeEqual(first, second)
-  );
-};
 
 // ==========================================
 // FORGOT PASSWORD
@@ -42,12 +33,12 @@ export const forgotPassword = async (req, res, next) => {
       });
     }
 
-    const user = await User.findOne({ email }).select(
-      "+resetPasswordOTP +resetPasswordOTPExpires +resetPasswordAttempts"
-    );
-
     const genericMessage =
-      "If your email is registered, a verification code will be sent.";
+      "If your email is registered, a password reset link will be sent.";
+
+    const user = await User.findOne({ email }).select(
+      "+resetPasswordToken +resetPasswordTokenExpires"
+    );
 
     if (!user || user.status !== "active") {
       return res.status(200).json({
@@ -56,41 +47,37 @@ export const forgotPassword = async (req, res, next) => {
       });
     }
 
-    const now = new Date();
+    // Generate secure reset token
+    const resetToken = crypto.randomBytes(32).toString("hex");
 
-    if (
-      user.resetPasswordOTPExpires &&
-      user.resetPasswordOTPExpires > now &&
-      user.resetPasswordAttempts >= MAX_OTP_RESENDS
-    ) {
-      return res.status(429).json({
-        success: false,
-        message: "Too many OTP requests. Please try again later.",
-      });
-    }
+    user.resetPasswordToken = hashValue(resetToken);
 
-    const otp = crypto.randomInt(100000, 1000000).toString();
+    user.resetPasswordTokenExpires = new Date(
+      Date.now() + TOKEN_EXPIRY
+    );
 
-    user.resetPasswordOTP = hashValue(otp);
-    user.resetPasswordOTPExpires = new Date(Date.now() + OTP_EXPIRY);
-    user.resetPasswordAttempts =
-      user.resetPasswordOTPExpires > now &&
-      user.resetPasswordAttempts < MAX_OTP_RESENDS
-        ? user.resetPasswordAttempts + 1
-        : 1;
-
-    // Reset previous token and attempts.
-    user.resetPasswordToken = null;
-    user.resetPasswordTokenExpires = null;
+    // Clear old OTP credentials
+    user.resetPasswordOTP = null;
+    user.resetPasswordOTPExpires = null;
+    user.resetPasswordAttempts = 0;
+    user.resetPasswordFailedAttempts = 0;
 
     await user.save();
 
+    const frontendURL = process.env.FRONTEND_URL;
+
+    if (!frontendURL) {
+      throw new Error("FRONTEND_URL is not configured.");
+    }
+
+    const resetURL =
+      `${frontendURL.replace(/\/$/, "")}/reset-password?token=${resetToken}`;
+
     try {
-      await sendPasswordResetOTP(user.email, otp);
+      await sendPasswordResetLink(user.email, resetURL);
     } catch (emailError) {
-      user.resetPasswordOTP = null;
-      user.resetPasswordOTPExpires = null;
-      user.resetPasswordAttempts = 0;
+      user.resetPasswordToken = null;
+      user.resetPasswordTokenExpires = null;
       await user.save();
 
       throw emailError;
@@ -106,81 +93,37 @@ export const forgotPassword = async (req, res, next) => {
 };
 
 // ==========================================
-// VERIFY RESET OTP
-// POST /api/auth/verify-reset-otp
+// VERIFY RESET TOKEN
+// GET /api/auth/verify-reset-token/:token
 // ==========================================
 
-export const verifyResetOTP = async (req, res, next) => {
+export const verifyResetToken = async (req, res, next) => {
   try {
-    const email = String(req.body.email || "")
-      .trim()
-      .toLowerCase();
+    const token = String(req.params.token || "").trim();
 
-    const otp = String(req.body.otp || "").trim();
-
-    if (!email || !/^\d{6}$/.test(otp)) {
+    if (!/^[a-f0-9]{64}$/i.test(token)) {
       return res.status(400).json({
         success: false,
-        message: "Valid email and 6-digit OTP are required.",
+        message: "Invalid reset link.",
       });
     }
 
-    const user = await User.findOne({ email }).select(
-      "+resetPasswordOTP +resetPasswordOTPExpires +resetPasswordFailedAttempts"
-    );
+    const user = await User.findOne({
+      resetPasswordToken: hashValue(token),
+      resetPasswordTokenExpires: { $gt: new Date() },
+      status: "active",
+    });
 
-    if (
-      !user ||
-      !user.resetPasswordOTP ||
-      !user.resetPasswordOTPExpires ||
-      user.resetPasswordOTPExpires < new Date()
-    ) {
+    if (!user) {
       return res.status(400).json({
         success: false,
-        message: "OTP is invalid or expired.",
+        message: "Reset link is invalid or expired.",
       });
     }
-
-    const hashedOTP = hashValue(otp);
-
-    if (!safeCompare(hashedOTP, user.resetPasswordOTP)) {
-      user.resetPasswordFailedAttempts =
-        (user.resetPasswordFailedAttempts || 0) + 1;
-
-      if (user.resetPasswordFailedAttempts >= MAX_OTP_ATTEMPTS) {
-        user.resetPasswordOTP = null;
-        user.resetPasswordOTPExpires = null;
-        user.resetPasswordAttempts = 0;
-      }
-
-      await user.save();
-
-      return res.status(400).json({
-        success: false,
-        message: "Invalid OTP.",
-      });
-    }
-
-    // Create a one-time reset token.
-    const resetToken = crypto.randomBytes(32).toString("hex");
-
-    user.resetPasswordToken = hashValue(resetToken);
-    user.resetPasswordTokenExpires = new Date(
-      Date.now() + TOKEN_EXPIRY
-    );
-
-    // Consume OTP immediately.
-    user.resetPasswordOTP = null;
-    user.resetPasswordOTPExpires = null;
-    user.resetPasswordAttempts = 0;
-    user.resetPasswordFailedAttempts = 0;
-
-    await user.save();
 
     return res.status(200).json({
       success: true,
-      message: "OTP verified successfully.",
-      resetToken,
+      message: "Reset link verified successfully.",
     });
   } catch (error) {
     next(error);
@@ -189,15 +132,15 @@ export const verifyResetOTP = async (req, res, next) => {
 
 // ==========================================
 // RESET PASSWORD
-// POST /api/auth/reset-password
+// PATCH /api/auth/reset-password
 // ==========================================
 
 export const resetPassword = async (req, res, next) => {
   try {
-    const resetToken = String(req.body.resetToken || "").trim();
-    const newPassword = req.body.newPassword;
+    const token = String(req.body.token || "").trim();
+    const { newPassword } = req.body;
 
-    if (!/^[a-f0-9]{64}$/i.test(resetToken)) {
+    if (!/^[a-f0-9]{64}$/i.test(token)) {
       return res.status(400).json({
         success: false,
         message: "Invalid reset token.",
@@ -215,10 +158,8 @@ export const resetPassword = async (req, res, next) => {
       });
     }
 
-    const hashedToken = hashValue(resetToken);
-
     const user = await User.findOne({
-      resetPasswordToken: hashedToken,
+      resetPasswordToken: hashValue(token),
       resetPasswordTokenExpires: { $gt: new Date() },
       status: "active",
     }).select(
@@ -228,28 +169,33 @@ export const resetPassword = async (req, res, next) => {
     if (!user) {
       return res.status(400).json({
         success: false,
-        message: "Reset token is invalid or expired.",
+        message: "Reset link is invalid or expired.",
       });
     }
 
     user.password = await bcrypt.hash(newPassword, 12);
 
-    // Remove all reset credentials.
+    // Clear all reset credentials
+    user.resetPasswordToken = null;
+    user.resetPasswordTokenExpires = null;
     user.resetPasswordOTP = null;
     user.resetPasswordOTPExpires = null;
     user.resetPasswordAttempts = 0;
     user.resetPasswordFailedAttempts = 0;
-    user.resetPasswordToken = null;
-    user.resetPasswordTokenExpires = null;
 
     await user.save();
 
-    // Delete all sessions belonging to this user.
+    // Invalidate all existing sessions
     const db = mongoose.connection.db;
 
-    await db.collection("sessions").deleteMany({
-      "session.userId": user._id.toString(),
-    });
+    if (db) {
+      await db.collection("sessions").deleteMany({
+        $or: [
+          { "session.userId": user._id.toString() },
+          { "session.userId": user._id },
+        ],
+      });
+    }
 
     return res.status(200).json({
       success: true,
@@ -260,42 +206,119 @@ export const resetPassword = async (req, res, next) => {
   }
 };
 
+// ==========================================
+// CHANGE PASSWORD
+// PATCH /api/auth/change-password
+// ==========================================
 
-export const changePassword = async (data) => {
+export const changePassword = async (req, res, next) => {
   try {
-    const response = await fetch(
-      `${API_URL}/reset-password/change-password`,
-      {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        credentials: "include",
-        body: JSON.stringify(data),
-      }
+    const { currentPassword, newPassword } = req.body;
+
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({
+        success: false,
+        message: "Current password and new password are required.",
+      });
+    }
+
+    if (
+      typeof currentPassword !== "string" ||
+      typeof newPassword !== "string"
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid password format.",
+      });
+    }
+
+    if (newPassword.length < 8 || newPassword.length > 128) {
+      return res.status(400).json({
+        success: false,
+        message: "New password must be between 8 and 128 characters.",
+      });
+    }
+
+    const userId = req.user?._id || req.session?.userId;
+
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        message: "Please login to continue.",
+      });
+    }
+
+    const user = await User.findById(userId).select("+password");
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found.",
+      });
+    }
+
+    // Verify current password
+    const isPasswordMatch = await bcrypt.compare(
+      currentPassword,
+      user.password
     );
 
-    const contentType = response.headers.get("content-type");
-
-    if (!contentType?.includes("application/json")) {
-      const errorText = await response.text();
-
-      console.error("Non-JSON API Response:", errorText);
-
-      throw new Error(
-        "Server returned HTML instead of JSON. Check API URL and backend route."
-      );
+    if (!isPasswordMatch) {
+      return res.status(400).json({
+        success: false,
+        message: "Current password is incorrect.",
+      });
     }
 
-    const result = await response.json();
+    // Prevent using the same password
+    const isSamePassword = await bcrypt.compare(
+      newPassword,
+      user.password
+    );
 
-    if (!response.ok) {
-      throw new Error(result.message || "Password change failed.");
+    if (isSamePassword) {
+      return res.status(400).json({
+        success: false,
+        message: "New password must be different from current password.",
+      });
     }
 
-    return result;
+    user.password = await bcrypt.hash(newPassword, 12);
+
+    // Remove old reset credentials
+    user.resetPasswordToken = null;
+    user.resetPasswordTokenExpires = null;
+    user.resetPasswordOTP = null;
+    user.resetPasswordOTPExpires = null;
+    user.resetPasswordAttempts = 0;
+    user.resetPasswordFailedAttempts = 0;
+
+    await user.save();
+
+    // Destroy current session
+    if (req.session) {
+      await new Promise((resolve, reject) => {
+        req.session.destroy((error) => {
+          if (error) reject(error);
+          else resolve();
+        });
+      });
+    }
+
+    // Clear session cookie
+    res.clearCookie(process.env.SESSION_NAME || "dazzle.sid", {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite:
+        process.env.NODE_ENV === "production" ? "none" : "lax",
+      path: "/",
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Password changed successfully. Please login again.",
+    });
   } catch (error) {
-    console.error("Change Password Error:", error);
-    throw error;
+    next(error);
   }
 };
