@@ -6,6 +6,8 @@ import {
   login,
   logout,
   getMe,
+  getMyProfile,
+  updateMyProfile,
 } from "../Controller/Auth.controller.js";
 
 
@@ -34,6 +36,8 @@ AuthRouter.post(
 
 AuthRouter.get("/me", isAuthenticated, getMe);
 
+AuthRouter.get("/my-profile", isAuthenticated, getMyProfile);
+AuthRouter.patch("/update-my-profile", isAuthenticated, updateMyProfile);
 AuthRouter.post("/logout", isAuthenticated, logout);
 
 export default AuthRouter;
