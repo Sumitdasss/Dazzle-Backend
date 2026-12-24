@@ -20,6 +20,8 @@ const hashValue = (value) =>
 // POST /api/auth/forgot-password
 // ==========================================
 
+
+
 export const forgotPassword = async (req, res, next) => {
   try {
     const email = String(req.body.email || "")
@@ -33,17 +35,25 @@ export const forgotPassword = async (req, res, next) => {
       });
     }
 
-    const genericMessage =
-      "If your email is registered, a password reset link will be sent.";
-
+    // Check registered email
     const user = await User.findOne({ email }).select(
       "+resetPasswordToken +resetPasswordTokenExpires"
     );
 
-    if (!user || user.status !== "active") {
-      return res.status(200).json({
-        success: true,
-        message: genericMessage,
+    // Email not registered
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message:
+          "Your email is not registered. Please create an account first.",
+      });
+    }
+
+    // Check account status
+    if (user.status !== "active") {
+      return res.status(403).json({
+        success: false,
+        message: "Your account is inactive. Please contact support.",
       });
     }
 
@@ -64,6 +74,7 @@ export const forgotPassword = async (req, res, next) => {
 
     await user.save();
 
+    // Frontend URL
     const frontendURL = process.env.FRONTEND_URL;
 
     if (!frontendURL) {
@@ -73,11 +84,13 @@ export const forgotPassword = async (req, res, next) => {
     const resetURL =
       `${frontendURL.replace(/\/$/, "")}/reset-password?token=${resetToken}`;
 
+    // Send reset email
     try {
       await sendPasswordResetLink(user.email, resetURL);
     } catch (emailError) {
       user.resetPasswordToken = null;
       user.resetPasswordTokenExpires = null;
+
       await user.save();
 
       throw emailError;
@@ -85,12 +98,16 @@ export const forgotPassword = async (req, res, next) => {
 
     return res.status(200).json({
       success: true,
-      message: genericMessage,
+      message:
+        "Password reset link sent successfully. Please check your email.",
     });
+
   } catch (error) {
     next(error);
   }
 };
+
+
 
 // ==========================================
 // VERIFY RESET TOKEN
