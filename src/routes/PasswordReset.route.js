@@ -18,7 +18,7 @@ resetRouter.post("/forgot-password", forgotPassword);
 resetRouter.get("/verify-reset-token/:token", verifyResetToken);
 
 // Set new password using reset token
-resetRouter.patch("/reset-password", resetPassword);
+resetRouter.patch("/reset-pass", resetPassword);
 
 // Normal authenticated password change
 resetRouter.patch(
