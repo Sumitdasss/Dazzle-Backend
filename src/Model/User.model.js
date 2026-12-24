@@ -24,6 +24,40 @@ const userSchema = new mongoose.Schema(
       trim: true,
     },
 
+   resetPasswordOTP: {
+  type: String,
+  default: null,
+  select: false,
+},
+
+resetPasswordOTPExpires: {
+  type: Date,
+  default: null,
+  select: false,
+},
+
+resetPasswordAttempts: {
+  type: Number,
+  default: 0,
+  select: false,
+},
+
+resetPasswordToken: {
+  type: String,
+  default: null,
+  select: false,
+},
+
+resetPasswordTokenExpires: {
+  type: Date,
+  default: null,
+  select: false,
+},
+resetPasswordFailedAttempts: {
+  type: Number,
+  default: 0,
+  select: false,
+},
     password: {
       type: String,
       required: true,
