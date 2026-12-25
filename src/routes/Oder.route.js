@@ -1,6 +1,6 @@
 import express from "express";
 import { rateLimit } from "express-rate-limit";
-import { getUserId } from "../utils/getUserId.js";
+import { getUserId } from "../Utils/getUserId.js";
 // ⚠️ আপনার auth middleware-এর path বসান
 import { isAuthenticated } from "../middlewares/Auth.middleware.js";
 import {
