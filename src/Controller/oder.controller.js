@@ -8,7 +8,7 @@ import {
   getDeliveryServices,
   getPartialAmount,
 } from "../Config/checkout.js";
-import { HttpError, asyncHandler } from "../utils/httpError.js";
+import { HttpError, asyncHandler } from "../Utils/httpError.js";
 import { buildOrderItems, reserveStock, releaseStock } from "../utils/inventory.js";
 import { createBkashPayment } from "../services/bkash.js";
 import { createSslSession } from "../services/sslcommerz.js";
