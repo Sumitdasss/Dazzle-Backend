@@ -5,6 +5,7 @@ import AuthRouter from "./Auth.route.js";
 import resetRouter from "./PasswordReset.route.js";
 import giftvoucherRouter from "./GiftVoucher.route.js";
 import couponRouter from "./Coupon.route.js";
+import OrderRouter from "./Oder.route.js";
 
 const router = express.Router();
 
@@ -14,5 +15,6 @@ router.use("/auth", AuthRouter);
 router.use("/reset-password", resetRouter);
 router.use("/gift-voucher", giftvoucherRouter);
 router.use("/coupons", couponRouter);
+router.use("/oder", OrderRouter);
 
 export default router;
