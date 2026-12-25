@@ -9,7 +9,7 @@ import {
   getPartialAmount,
 } from "../Config/checkout.js";
 import { HttpError, asyncHandler } from "../Utils/httpError.js";
-import { buildOrderItems, reserveStock, releaseStock } from "../utils/inventory.js";
+import { buildOrderItems, reserveStock, releaseStock } from "../Utils/inventory.js";
 import { createBkashPayment } from "../services/bkash.js";
 import { createSslSession } from "../services/sslcommerz.js";
 import { getUserId } from "../Utils/getUserId.js";
