@@ -322,3 +322,55 @@ export const updateOrderStatus = asyncHandler(async (req, res) => {
   if (["cancelled", "returned"].includes(status)) await releaseStock(order._id);
   res.json({ success: true, order });
 });
+
+
+export const sslPaymentSuccess = async (req, res) => {
+  try {
+    const { val_id, tran_id } = req.body;
+
+    if (!val_id || !tran_id) {
+      return res.redirect(
+        `${process.env.FRONTEND_URL}/payment/failed`
+      );
+    }
+
+    const validation = await validateSslPayment(val_id);
+
+    if (
+      validation.status !== "VALID" &&
+      validation.status !== "VALIDATED"
+    ) {
+      return res.redirect(
+        `${process.env.FRONTEND_URL}/payment/failed`
+      );
+    }
+
+    const order = await Order.findOne({
+      sslcommerzTranId: tran_id,
+    });
+
+    if (!order) {
+      return res.redirect(
+        `${process.env.FRONTEND_URL}/payment/failed`
+      );
+    }
+
+    order.paymentStatus = "paid";
+    order.paidAmount = order.paymentAmount;
+    order.dueAmount = 0;
+    order.paidAt = new Date();
+    order.sslcommerzValidationId = val_id;
+
+    await order.save();
+
+    return res.redirect(
+      `${process.env.FRONTEND_URL}/order/success?tran_id=${encodeURIComponent(tran_id)}`
+    );
+  } catch (error) {
+    console.error("SSL Payment Success Error:", error);
+
+    return res.redirect(
+      `${process.env.FRONTEND_URL}/payment/failed`
+    );
+  }
+};
