@@ -12,8 +12,8 @@ import { HttpError, asyncHandler } from "../utils/httpError.js";
 import { buildOrderItems, reserveStock, releaseStock } from "../utils/inventory.js";
 import { createBkashPayment } from "../services/bkash.js";
 import { createSslSession } from "../services/sslcommerz.js";
-import { getUserId } from "../utils/getUserId.js";
-import { releaseStaleOrders } from "../utils/staleOrders.js";
+import { getUserId } from "../Utils/getUserId.js";
+import { releaseStaleOrders } from "../Utils/staleOrders.js";
 
 const text = (value) => (typeof value === "string" ? value.trim() : "");
 const randomId = (prefix) =>
