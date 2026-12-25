@@ -25,6 +25,7 @@ if (process.env.NODE_ENV === "production") {
 const allowedOrigins = [
   "http://localhost:3000",
   "https://dazzal-prodect-01-s38w.vercel.app",
+    "https://sandbox.sslcommerz.com",
 ];
 
 const corsOptions = {
