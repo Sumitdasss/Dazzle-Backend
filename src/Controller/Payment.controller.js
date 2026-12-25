@@ -1,5 +1,5 @@
 import MainOrder from "../Model/Oder.model.js";
-import { releaseStock } from "../utils/inventory.js";
+import { releaseStock } from "../Utils/inventory.js";
 import { executeBkashPayment, queryBkashPayment } from "../services/bkash.js";
 import { validateSslPayment } from "../services/sslcommerz.js";
 
