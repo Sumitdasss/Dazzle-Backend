@@ -15,6 +15,6 @@ router.use("/auth", AuthRouter);
 router.use("/reset-password", resetRouter);
 router.use("/gift-voucher", giftvoucherRouter);
 router.use("/coupons", couponRouter);
-router.use("/oder", OrderRouter);
+router.use("/order", OrderRouter);
 
 export default router;
