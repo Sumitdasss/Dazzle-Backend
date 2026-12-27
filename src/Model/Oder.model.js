@@ -208,6 +208,19 @@ userAgent: {
       uppercase: true,
     },
 
+    voucherCode: {
+      type: String,
+      default: "",
+      trim: true,
+      uppercase: true,
+    },
+
+    voucherDiscount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
     totalAmount: {
       type: Number,
       required: true,

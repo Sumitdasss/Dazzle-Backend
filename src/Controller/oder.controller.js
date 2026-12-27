@@ -11,7 +11,8 @@ import {
 import { HttpError, asyncHandler } from "../Utils/httpError.js";
 import { buildOrderItems, reserveStock, releaseStock } from "../Utils/inventory.js";
 import { createBkashPayment } from "../services/bkash.js";
-import { createSslSession } from "../services/sslcommerz.js";
+import * as sslcommerz from "../services/sslcommerz.js";
+import { applyCouponToOrder, redeemVoucher } from "../Utils/discount.js";
 import { getUserId } from "../Utils/getUserId.js";
 import { releaseStaleOrders } from "../Utils/staleOrders.js";
 
@@ -132,15 +133,32 @@ export const createOrder = asyncHandler(async (req, res) => {
     await session.withTransaction(async () => {
       const products = await buildOrderItems(body.items, session);
       const subTotal = products.reduce((sum, item) => sum + item.subtotal, 0);
-      const totalAmount = subTotal + deliveryCharge;
+
+      // আগে coupon, তারপর voucher। দুটোই শুধু product-এর দাম থেকে কাটে
+      const couponCode = text(body.couponCode).toUpperCase();
+      const discountAmount = couponCode
+        ? await applyCouponToOrder(couponCode, subTotal, userId, session)
+        : 0;
+
+      const voucherCode = text(body.voucherCode).toUpperCase();
+      const voucherDiscount = voucherCode
+        ? await redeemVoucher(voucherCode, subTotal - discountAmount, userId, session)
+        : 0;
+
+      const totalAmount =
+        subTotal - discountAmount - voucherDiscount + deliveryCharge;
 
       // ইউজার যে দাম দেখেছে তার সাথে না মিললে অর্ডার হবে না
       if (Number(body.expectedTotal) !== totalAmount) {
         throw new HttpError(
           409,
-          `Price has changed. New total is ৳${totalAmount}. Please remove the item and add it to cart again.`,
+          `Price has changed. New total is ৳${totalAmount}. Please refresh and try again.`,
           { totalAmount }
         );
+      }
+
+      if (isOnline && totalAmount <= 0) {
+        throw new HttpError(400, "Nothing to pay online. Select Cash on Delivery.");
       }
 
       const paymentAmount =
@@ -167,6 +185,10 @@ export const createOrder = asyncHandler(async (req, res) => {
             deliveryMethod,
             ...delivery,
             subTotal,
+            couponCode,
+            discountAmount,
+            voucherCode,
+            voucherDiscount,
             deliveryCharge,
             totalAmount,
             dueAmount: totalAmount,
@@ -198,7 +220,7 @@ export const createOrder = asyncHandler(async (req, res) => {
       order.bkashPaymentId = payment.paymentId;
       url = payment.url;
     } else {
-      url = await createSslSession(order);
+      url = await sslcommerz.createSslSession(order);
     }
     order.gatewayUrl = url;
     await order.save();
@@ -334,7 +356,7 @@ export const sslPaymentSuccess = async (req, res) => {
       );
     }
 
-    const validation = await validateSslPayment(val_id);
+    const validation = await sslcommerz.validateSslPayment(val_id);
 
     if (
       validation.status !== "VALID" &&
@@ -345,23 +367,34 @@ export const sslPaymentSuccess = async (req, res) => {
       );
     }
 
-    const order = await Order.findOne({
-      sslcommerzTranId: tran_id,
-    });
+    const order = await MainOrder.findOne({ sslcommerzTranId: tran_id });
 
-    if (!order) {
+    if (
+      !order ||
+      validation.tran_id !== tran_id ||
+      Number(validation.amount) !== order.sslcommerzExpectedAmount
+    ) {
       return res.redirect(
         `${process.env.FRONTEND_URL}/payment/failed`
       );
     }
 
-    order.paymentStatus = "paid";
-    order.paidAmount = order.paymentAmount;
-    order.dueAmount = 0;
-    order.paidAt = new Date();
-    order.sslcommerzValidationId = val_id;
+    if (order.paymentStatus === "pending") {
+      const due = order.totalAmount - order.paymentAmount;
 
-    await order.save();
+      order.paymentStatus =
+        order.status === "cancelled"
+          ? "review"
+          : due > 0
+            ? "partially_paid"
+            : "paid";
+      order.paidAmount = order.paymentAmount;
+      order.dueAmount = due;
+      order.paidAt = new Date();
+      order.sslcommerzValidationId = val_id;
+
+      await order.save();
+    }
 
     return res.redirect(
       `${process.env.FRONTEND_URL}/order/success?tran_id=${encodeURIComponent(tran_id)}`
