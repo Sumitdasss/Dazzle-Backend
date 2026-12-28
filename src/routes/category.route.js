@@ -48,7 +48,7 @@ CategoryRouter.delete("/sub-child/:id",  deleteSubChildCategory);
 // ========================================
 
 CategoryRouter.post(
-  "/brand",
+  "/createBrand",
   upload.fields([
     { name: "brandImage", maxCount: 1 },
     { name: "brandBanners", maxCount: 8 },
@@ -62,7 +62,7 @@ CategoryRouter.post(
 // ========================================
 
 CategoryRouter.get(
-  "/brand/:mainCategoryId",
+  "/getBrandsByMainCategory/:mainCategoryId",
   getBrandsByMainCategory
 );
 
@@ -73,10 +73,10 @@ CategoryRouter.get(
 CategoryRouter.get("/allBrands", getAllBrands);
 
 // GET SINGLE BRAND
-CategoryRouter.get("/brand/:slug", getBrandBySlug);
+CategoryRouter.get("/getBrandBySlug/:slug", getBrandBySlug);
 
 CategoryRouter.get(
-  "/brand/single/:id",
+  "/getBrandById/single/:id",
   getBrandById
 );
 
