@@ -1,4 +1,3 @@
-
 import mongoose from "mongoose";
 
 import {
@@ -310,10 +309,10 @@ const getUploadedBannerImages = (req) =>
 const validateBannerImages = (req, res) => {
   const files = getUploadedFiles(req, "bannerImages");
 
-  if (files.length > 5) {
+  if (files.length > 8) {
     res.status(400).json({
       success: false,
-      message: "Maximum 5 banner images allowed",
+      message: "Maximum 8 banner images allowed",
     });
 
     return false;
@@ -390,10 +389,10 @@ const getUploadedBrandBanners = (req) =>
 const validateBrandBanners = (req, res) => {
   const files = getUploadedFiles(req, "brandBanners");
 
-  if (files.length > 5) {
+  if (files.length > 8) {
     res.status(400).json({
       success: false,
-      message: "Maximum 5 brand banners allowed",
+      message: "Maximum 8 brand banners allowed",
     });
 
     return false;
@@ -1852,7 +1851,7 @@ export const updateSubChildCategory =
 
    Fields:
    - brandImage: Single image
-   - brandBanners: Maximum 5 images
+   - brandBanners: Maximum 8 images
 ====================================================== */
 
 export const createBrand = async (req, res) => {
@@ -1927,7 +1926,7 @@ export const createBrand = async (req, res) => {
       });
     }
 
-    // Brand banners (maximum 5)
+    // Brand banners (maximum 8)
 const banners = getUploadedBrandBanners(req);
 
 const brand = await Brand.create({
@@ -2256,7 +2255,7 @@ if (newBanners.length > 0) {
    27. UPDATE BRAND BANNERS ONLY
    PATCH /category/brand/:id/banner
 
-   Send 1–5 files using field name: brandBanners
+   Send 1–8 files using field name: brandBanners
 ====================================================== */
 
 export const updateBrandBanners = async (req, res) => {
