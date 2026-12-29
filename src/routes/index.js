@@ -7,6 +7,7 @@ import giftvoucherRouter from "./GiftVoucher.route.js";
 import couponRouter from "./Coupon.route.js";
 import OrderRouter from "./Oder.route.js";
 import flashsellRouter from "./flashSale.routes.js";
+import trendingRouter from "./Trending.route.js";
 
 const router = express.Router();
 
@@ -18,5 +19,6 @@ router.use("/gift-voucher", giftvoucherRouter);
 router.use("/coupons", couponRouter);
 router.use("/order", OrderRouter);
 router.use("/Flashsell", flashsellRouter);
+router.use("/trending", trendingRouter);
 
 export default router;
