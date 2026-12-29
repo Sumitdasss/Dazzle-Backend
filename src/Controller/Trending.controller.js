@@ -1,236 +1,581 @@
+
 import mongoose from "mongoose";
-import { v2 as cloudinary } from "cloudinary";
-import Trending, { TABS, BADGES } from "../Model/Trending.model.js";
-import Product from "../Model/Product.model.js"; // আপনার ফাইলের নাম অনুযায়ী বদলান
 
-// costPrice ইচ্ছা করেই বাদ, যাতে বাইরে না যায়
-const PRODUCT_FIELDS =
-  "name slug images price discountPrice stock variants.price variants.stock isActive";
+import Trending, {
+  TABS,
+  BADGES,
+} from "../Model/Trending.model.js";
 
-const fail = (status, message) => Object.assign(new Error(message), { status });
+import Product from "../Model/Product.model.js";
+
+// ==========================================
+// CONSTANTS
+// ==========================================
+
+const PRODUCT_FIELDS = [
+  "name",
+  "slug",
+  "images",
+  "price",
+  "discountPrice",
+  "stock",
+  "variants.price",
+  "variants.stock",
+  "isActive",
+].join(" ");
+
+// ==========================================
+// ERROR HANDLER
+// ==========================================
+
+const fail = (status, message) => {
+  const error = new Error(message);
+  error.status = status;
+  return error;
+};
 
 const handle = (fn) => async (req, res) => {
   try {
     await fn(req, res);
-  } catch (err) {
-    console.error(err);
-    const status = err.status || (err.name === "ValidationError" ? 400 : 500);
+  } catch (error) {
+    console.error("TRENDING CONTROLLER ERROR:", error);
+
+    if (res.headersSent) return;
+
+    const status =
+      error.status ||
+      (error.name === "ValidationError" ||
+      error.name === "CastError"
+        ? 400
+        : 500);
+
     res.status(status).json({
       success: false,
-      message: status === 500 ? "Server error" : err.message,
+      message:
+        status === 500
+          ? "Internal server error."
+          : error.message,
     });
   }
 };
 
-const getSection = () =>
-  Trending.findOneAndUpdate(
-    { key: "trending" },
-    { $setOnInsert: { key: "trending" } },
-    { new: true, upsert: true, setDefaultsOnInsert: true }
-  );
+// ==========================================
+// GET OR CREATE TRENDING DOCUMENT
+// ==========================================
 
-// ধরা হয়েছে: discountPrice থাকলে ওটাই বিক্রয়মূল্য, price হলো কাটা দাম
-const toCard = (p) => {
-  const variants = p.variants || [];
-  const variantPrices = variants.map((v) => v.price).filter((n) => n > 0);
-  const base = p.price > 0 ? p.price : variantPrices.length ? Math.min(...variantPrices) : 0;
-  const hasDiscount = p.discountPrice > 0 && p.discountPrice < base;
-  const price = hasDiscount ? p.discountPrice : base;
-  const stock = variants.length
-    ? variants.reduce((sum, v) => sum + (v.stock || 0), 0)
-    : p.stock || 0;
+const getSection = async () => {
+  return Trending.findOneAndUpdate(
+    { key: "trending" },
+    {
+      $setOnInsert: {
+        key: "trending",
+      },
+    },
+    {
+      returnDocument: "after",
+      upsert: true,
+      setDefaultsOnInsert: true,
+    }
+  );
+};
+
+// ==========================================
+// UPLOADED IMAGE HELPER
+// ==========================================
+
+// Image upload is handled by upload.js middleware.
+// Controller only reads the uploaded file information.
+
+const getUploadedImage = (file) => {
+  if (!file?.path || !file?.filename) {
+    throw fail(
+      400,
+      "Uploaded image URL or public ID is missing."
+    );
+  }
 
   return {
-    _id: p._id,
-    name: p.name,
-    slug: p.slug,
-    image: p.images?.[0] || "",
-    price,
-    oldPrice: hasDiscount ? base : 0,
-    discountPercent: hasDiscount ? Math.round(((base - price) / base) * 100) : 0,
+    image: file.path,
+    imagePublicId: file.filename,
+  };
+};
+
+// ==========================================
+// IMAGE DELETE HELPER
+// ==========================================
+
+// Delete is delegated to your existing upload
+// middleware's storage provider only if you expose
+// a deletion helper separately.
+//
+// No Cloudinary code is used in this controller.
+
+const removeImage = async (publicId) => {
+  if (!publicId) return;
+
+  // Intentionally left to your separate upload
+  // management utility.
+  console.log(
+    "Image deletion requires your upload utility:",
+    publicId
+  );
+};
+
+// ==========================================
+// LINK VALIDATION
+// ==========================================
+
+const cleanLink = (value = "") => {
+  const link = String(value).trim();
+
+  if (
+    link &&
+    !/^(\/(?!\/)|https?:\/\/)/i.test(link)
+  ) {
+    throw fail(
+      400,
+      "Link must start with / or http(s)://"
+    );
+  }
+
+  return link;
+};
+
+// ==========================================
+// PRODUCT CARD FORMAT
+// ==========================================
+
+const toCard = (product) => {
+  const variants = product.variants || [];
+
+  const variantPrices = variants
+    .map((variant) => Number(variant.price || 0))
+    .filter((price) => price > 0);
+
+  const basePrice =
+    Number(product.price) > 0
+      ? Number(product.price)
+      : variantPrices.length
+        ? Math.min(...variantPrices)
+        : 0;
+
+  const discountPrice = Number(
+    product.discountPrice || 0
+  );
+
+  const hasDiscount =
+    discountPrice > 0 &&
+    discountPrice < basePrice;
+
+  const finalPrice = hasDiscount
+    ? discountPrice
+    : basePrice;
+
+  const stock = variants.length
+    ? variants.reduce(
+        (total, variant) =>
+          total + Number(variant.stock || 0),
+        0
+      )
+    : Number(product.stock || 0);
+
+  return {
+    _id: product._id,
+    name: product.name,
+    slug: product.slug,
+    image: product.images?.[0] || "",
+    price: finalPrice,
+    oldPrice: hasDiscount ? basePrice : 0,
+
+    discountPercent: hasDiscount
+      ? Math.round(
+          ((basePrice - finalPrice) / basePrice) * 100
+        )
+      : 0,
+
     inStock: stock > 0,
   };
 };
 
-const buildResponse = async (section, { publicOnly }) => {
-  await section.populate({ path: "items.product", select: PRODUCT_FIELDS });
+// ==========================================
+// BUILD RESPONSE
+// ==========================================
+
+const buildResponse = async (
+  section,
+  { publicOnly = false } = {}
+) => {
+  await section.populate({
+    path: "items.product",
+    select: PRODUCT_FIELDS,
+  });
+
   const data = section.toObject();
 
   data.items = data.items
-    .filter((i) => i.product && (!publicOnly || i.product.isActive))
-    .map((i) => ({ ...i, product: toCard(i.product) }));
+    .filter((item) => {
+      if (!item.product) return false;
 
-  if (publicOnly) data.banners = data.banners.filter((b) => b.isActive);
+      if (
+        publicOnly &&
+        !item.product.isActive
+      ) {
+        return false;
+      }
+
+      return true;
+    })
+    .map((item) => ({
+      ...item,
+      product: toCard(item.product),
+    }));
+
+  if (publicOnly) {
+    data.banners = data.banners.filter(
+      (banner) => banner.isActive
+    );
+  }
+
   return data;
 };
 
-const uploadImage = (file) =>
-  new Promise((resolve, reject) => {
-    cloudinary.uploader
-      .upload_stream({ folder: "trending-banners" }, (err, result) =>
-        err ? reject(err) : resolve(result)
-      )
-      .end(file.buffer);
-  });
+// ==========================================
+// PUBLIC: GET TRENDING
+// ==========================================
 
-const removeImage = async (publicId) => {
-  if (!publicId) return;
-  try {
-    await cloudinary.uploader.destroy(publicId);
-  } catch (err) {
-    console.error("Cloudinary delete failed:", err.message);
+export const getPublicTrending = handle(
+  async (req, res) => {
+    const section = await getSection();
+
+    const data = await buildResponse(section, {
+      publicOnly: true,
+    });
+
+    if (!data.isActive) {
+      data.items = [];
+      data.banners = [];
+    }
+
+    res.status(200).json({
+      success: true,
+      data,
+    });
   }
-};
+);
 
-// শুধু নিজের সাইটের পাথ বা http(s) লিংক
-const cleanLink = (value = "") => {
-  const link = String(value).trim();
-  if (link && !/^(\/(?!\/)|https?:\/\/)/i.test(link)) {
-    throw fail(400, "Link must start with / or http(s)://");
+// ==========================================
+// ADMIN: GET TRENDING
+// ==========================================
+
+export const getAdminTrending = handle(
+  async (req, res) => {
+    const section = await getSection();
+
+    const data = await buildResponse(section);
+
+    res.status(200).json({
+      success: true,
+      data,
+    });
   }
-  return link;
-};
+);
 
-// ---------- PUBLIC ----------
-export const getPublicTrending = handle(async (req, res) => {
-  const section = await getSection();
-  const data = await buildResponse(section, { publicOnly: true });
-  if (!data.isActive) data.items = [];
-  res.json({ success: true, data });
-});
+// ==========================================
+// ADMIN: UPDATE TRENDING
+// ==========================================
 
-// ---------- ADMIN ----------
-export const getAdminTrending = handle(async (req, res) => {
-  const data = await buildResponse(await getSection(), { publicOnly: false });
-  res.json({ success: true, data });
-});
+export const updateTrending = handle(
+  async (req, res) => {
+    const {
+      title,
+      seeAllLink,
+      isActive,
+      items,
+    } = req.body || {};
 
+    const section = await getSection();
 
+    const previousIds = section.items.map(
+      (item) => String(item.product)
+    );
 
+    if (title !== undefined) {
+      section.title = String(title).trim();
+    }
 
+    if (seeAllLink !== undefined) {
+      section.seeAllLink = cleanLink(seeAllLink);
+    }
 
+    if (isActive !== undefined) {
+      section.isActive =
+        isActive === true ||
+        String(isActive) === "true";
+    }
 
+    if (items !== undefined) {
+      if (!Array.isArray(items)) {
+        throw fail(400, "Items must be an array.");
+      }
 
-export const updateTrending = handle(async (req, res) => {
-  const { title, seeAllLink, isActive, items } = req.body;
-  const section = await getSection();
-  const previousIds = section.items.map((i) => String(i.product));
+      const seen = new Set();
+      const formattedItems = [];
 
-  if (title !== undefined) section.title = title;
-  if (seeAllLink !== undefined) section.seeAllLink = cleanLink(seeAllLink);
-  if (isActive !== undefined) section.isActive = Boolean(isActive);
+      for (const item of items) {
+        const productId = String(
+          item?.product || ""
+        );
 
-  if (items !== undefined) {
-    if (!Array.isArray(items)) throw fail(400, "items must be an array");
-    const seen = new Set();
-    section.items = items
-      .filter((i) => {
-        const id = String(i?.product);
-        if (!mongoose.isValidObjectId(id) || seen.has(id)) return false;
-        seen.add(id);
-        return true;
-      })
-      .map((i) => ({
-        product: i.product,
-        tabs: (i.tabs || []).filter((t) => TABS.includes(t)),
-        badge: BADGES.includes(i.badge) ? i.badge : "none",
-        isOfficial: Boolean(i.isOfficial),
-      }));
-  }
+        if (!mongoose.isValidObjectId(productId)) {
+          continue;
+        }
 
-  await section.save();
+        if (seen.has(productId)) {
+          continue;
+        }
 
-  // Product.isTrending ফ্ল্যাগও সিঙ্ক রাখা
-  if (items !== undefined) {
-    const currentIds = section.items.map((i) => String(i.product));
-    const removed = previousIds.filter((id) => !currentIds.includes(id));
-    await Promise.all([
-      Product.updateMany({ _id: { $in: removed } }, { isTrending: false }),
-      Product.updateMany({ _id: { $in: currentIds } }, { isTrending: true }),
-    ]);
-  }
+        seen.add(productId);
 
-  const data = await buildResponse(section, { publicOnly: false });
-  res.json({ success: true, message: "Trending updated", data });
-});
+        formattedItems.push({
+          product: productId,
 
-export const addBanner = handle(async (req, res) => {
-  if (!req.file) throw fail(400, "Banner image is required");
-  const link = cleanLink(req.body.link);
-  const section = await getSection();
-  const uploaded = await uploadImage(req.file);
+          tabs: Array.isArray(item.tabs)
+            ? item.tabs.filter((tab) =>
+                TABS.includes(tab)
+              )
+            : ["newest"],
 
-  section.banners.push({
-    image: uploaded.secure_url,
-    imagePublicId: uploaded.public_id,
-    link,
-    alt: req.body.alt || "",
-    position: req.body.position || "top",
-  });
+          badge: BADGES.includes(item.badge)
+            ? item.badge
+            : "none",
 
-  try {
+          isOfficial: Boolean(item.isOfficial),
+        });
+      }
+
+      const productIds = formattedItems.map(
+        (item) => item.product
+      );
+
+      const existingProducts = await Product.find({
+        _id: { $in: productIds },
+      }).select("_id");
+
+      const existingIds = new Set(
+        existingProducts.map((product) =>
+          String(product._id)
+        )
+      );
+
+      section.items = formattedItems.filter(
+        (item) =>
+          existingIds.has(String(item.product))
+      );
+    }
+
     await section.save();
-  } catch (err) {
-    await removeImage(uploaded.public_id);
-    throw err;
+
+    // Sync Product isTrending
+    if (items !== undefined) {
+      const currentIds = section.items.map(
+        (item) => String(item.product)
+      );
+
+      const removedIds = previousIds.filter(
+        (id) => !currentIds.includes(id)
+      );
+
+      await Promise.all([
+        removedIds.length
+          ? Product.updateMany(
+              { _id: { $in: removedIds } },
+              { $set: { isTrending: false } }
+            )
+          : Promise.resolve(),
+
+        currentIds.length
+          ? Product.updateMany(
+              { _id: { $in: currentIds } },
+              { $set: { isTrending: true } }
+            )
+          : Promise.resolve(),
+      ]);
+    }
+
+    const data = await buildResponse(section);
+
+    res.status(200).json({
+      success: true,
+      message: "Trending updated successfully.",
+      data,
+    });
   }
-  res.status(201).json({ success: true, data: section.banners });
-});
+);
 
-export const updateBanner = handle(async (req, res) => {
-  const section = await getSection();
-  const banner = section.banners.id(req.params.bannerId);
-  if (!banner) throw fail(404, "Banner not found");
+// ==========================================
+// ADMIN: ADD BANNER
+// ==========================================
 
-  const { link, alt, position, isActive } = req.body || {};
-  if (link !== undefined) banner.link = cleanLink(link);
-  if (alt !== undefined) banner.alt = alt;
-  if (position !== undefined) banner.position = position;
-  if (isActive !== undefined) banner.isActive = String(isActive) === "true";
+export const addBanner = handle(
+  async (req, res) => {
+    if (!req.file) {
+      throw fail(400, "Banner image is required.");
+    }
 
-  let oldPublicId = "";
-  let newPublicId = "";
-  if (req.file) {
-    const uploaded = await uploadImage(req.file);
-    oldPublicId = banner.imagePublicId;
-    newPublicId = uploaded.public_id;
-    banner.image = uploaded.secure_url;
-    banner.imagePublicId = newPublicId;
-  }
+    const link = cleanLink(req.body.link);
 
-  try {
+    // Already uploaded by upload.js
+    const uploaded = getUploadedImage(req.file);
+
+    const section = await getSection();
+
+    section.banners.push({
+      image: uploaded.image,
+      imagePublicId: uploaded.imagePublicId,
+      link,
+      alt: String(req.body.alt || "").trim(),
+      position:
+        req.body.position === "bottom"
+          ? "bottom"
+          : "top",
+      isActive: true,
+    });
+
     await section.save();
-  } catch (err) {
-    await removeImage(newPublicId);
-    throw err;
+
+    res.status(201).json({
+      success: true,
+      message: "Banner added successfully.",
+      data: section.banners,
+    });
   }
-  await removeImage(oldPublicId);
-  res.json({ success: true, data: section.banners });
-});
+);
 
-export const reorderBanners = handle(async (req, res) => {
-  const ids = req.body.ids;
-  const section = await getSection();
-  const valid =
-    Array.isArray(ids) &&
-    ids.length === section.banners.length &&
-    new Set(ids).size === ids.length &&
-    ids.every((id) => section.banners.id(id));
-  if (!valid) throw fail(400, "Invalid banner order");
+// ==========================================
+// ADMIN: UPDATE BANNER
+// ==========================================
 
-  section.banners = ids.map((id) => section.banners.id(id).toObject());
-  await section.save();
-  res.json({ success: true, data: section.banners });
-});
+export const updateBanner = handle(
+  async (req, res) => {
+    const section = await getSection();
 
-export const deleteBanner = handle(async (req, res) => {
-  const section = await getSection();
-  const banner = section.banners.id(req.params.bannerId);
-  if (!banner) throw fail(404, "Banner not found");
+    const banner = section.banners.id(
+      req.params.bannerId
+    );
 
-  const publicId = banner.imagePublicId;
-  banner.deleteOne();
-  await section.save();
-  await removeImage(publicId);
-  res.json({ success: true, data: section.banners });
-});
+    if (!banner) {
+      throw fail(404, "Banner not found.");
+    }
+
+    const {
+      link,
+      alt,
+      position,
+      isActive,
+    } = req.body || {};
+
+    if (link !== undefined) {
+      banner.link = cleanLink(link);
+    }
+
+    if (alt !== undefined) {
+      banner.alt = String(alt).trim();
+    }
+
+    if (position !== undefined) {
+      if (!["top", "bottom"].includes(position)) {
+        throw fail(400, "Invalid banner position.");
+      }
+
+      banner.position = position;
+    }
+
+    if (isActive !== undefined) {
+      banner.isActive =
+        String(isActive) === "true";
+    }
+
+    if (req.file) {
+      const uploaded = getUploadedImage(req.file);
+
+      banner.image = uploaded.image;
+      banner.imagePublicId =
+        uploaded.imagePublicId;
+    }
+
+    await section.save();
+
+    res.status(200).json({
+      success: true,
+      message: "Banner updated successfully.",
+      data: section.banners,
+    });
+  }
+);
+
+// ==========================================
+// ADMIN: REORDER BANNERS
+// ==========================================
+
+export const reorderBanners = handle(
+  async (req, res) => {
+    const ids = req.body?.ids;
+
+    const section = await getSection();
+
+    const valid =
+      Array.isArray(ids) &&
+      ids.length === section.banners.length &&
+      new Set(ids).size === ids.length &&
+      ids.every(
+        (id) =>
+          mongoose.isValidObjectId(id) &&
+          section.banners.id(id)
+      );
+
+    if (!valid) {
+      throw fail(400, "Invalid banner order.");
+    }
+
+    section.banners = ids.map((id) =>
+      section.banners.id(id).toObject()
+    );
+
+    await section.save();
+
+    res.status(200).json({
+      success: true,
+      message: "Banner order updated.",
+      data: section.banners,
+    });
+  }
+);
+
+// ==========================================
+// ADMIN: DELETE BANNER
+// ==========================================
+
+export const deleteBanner = handle(
+  async (req, res) => {
+    const section = await getSection();
+
+    const banner = section.banners.id(
+      req.params.bannerId
+    );
+
+    if (!banner) {
+      throw fail(404, "Banner not found.");
+    }
+
+    // Database entry deletion
+    banner.deleteOne();
+
+    await section.save();
+
+    res.status(200).json({
+      success: true,
+      message: "Banner deleted successfully.",
+      data: section.banners,
+    });
+  }
+);
