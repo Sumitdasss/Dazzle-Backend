@@ -107,55 +107,7 @@ export const getAdminTrending = handle(async (req, res) => {
 
 
 
-export const searchProducts = handle(async (req, res) => {
-  try {
-    const q = String(req.query.q || "").trim().slice(0, 80);
 
-    if (!q) {
-      return res.json({
-        success: true,
-        data: [],
-      });
-    }
-
-    // Escape special regex characters
-    const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const regex = new RegExp(escaped, "i");
-
-    const filter = {
-      isActive: true,
-      $or: [
-        { name: regex },
-        { slug: regex },
-        { sku: regex },
-        { "variants.sku": regex },
-      ],
-    };
-
-    const products = await Product.find(filter)
-      .select(
-        "name slug images price discountPrice stock sku variants.price variants.stock variants.sku isActive"
-      )
-      .sort({ createdAt: -1 })
-      .limit(20)
-      .lean();
-
-    const data = products.map((product) => toCard(product));
-
-    return res.status(200).json({
-      success: true,
-      count: data.length,
-      data,
-    });
-  } catch (error) {
-    console.error("SEARCH PRODUCTS ERROR:", error);
-
-    return res.status(500).json({
-      success: false,
-      message: "Product search failed.",
-    });
-  }
-});
 
 
 

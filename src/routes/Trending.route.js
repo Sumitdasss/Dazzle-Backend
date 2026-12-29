@@ -4,14 +4,14 @@ import express from "express";
 import {
   getPublicTrending,
   getAdminTrending,
-  searchProducts,
+
   updateTrending,
   addBanner,
   updateBanner,
   reorderBanners,
   deleteBanner,
 } from "../Controller/Trending.controller.js";
-
+import {searchProducts} from "../Controller/searchHandeler.js"
 import upload from "../middlewares/upload.js";
 
 const trendingRouter = express.Router();
@@ -32,8 +32,7 @@ trendingRouter.get("/admin/getTrending", getAdminTrending);
 // Update trending settings and products
 trendingRouter.put("/admin/updateTrending", updateTrending);
 
-// Search active products
-trendingRouter.get("/admin/search", searchProducts);
+trendingRouter.get("/search/smart", searchProducts)
 
 // ==========================================
 // ADMIN: BANNERS
