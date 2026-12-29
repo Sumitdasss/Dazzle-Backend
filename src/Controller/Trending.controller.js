@@ -105,23 +105,59 @@ export const getAdminTrending = handle(async (req, res) => {
   res.json({ success: true, data });
 });
 
+
+
 export const searchProducts = handle(async (req, res) => {
-  const q = String(req.query.q || "").trim().slice(0, 80);
-  const filter = { isActive: true };
+  try {
+    const q = String(req.query.q || "").trim().slice(0, 80);
 
-  if (q) {
-    const regex = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
-    filter.$or = [{ name: regex }, { slug: regex }, { "variants.sku": regex }];
+    if (!q) {
+      return res.json({
+        success: true,
+        data: [],
+      });
+    }
+
+    // Escape special regex characters
+    const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const regex = new RegExp(escaped, "i");
+
+    const filter = {
+      isActive: true,
+      $or: [
+        { name: regex },
+        { slug: regex },
+        { sku: regex },
+        { "variants.sku": regex },
+      ],
+    };
+
+    const products = await Product.find(filter)
+      .select(
+        "name slug images price discountPrice stock sku variants.price variants.stock variants.sku isActive"
+      )
+      .sort({ createdAt: -1 })
+      .limit(20)
+      .lean();
+
+    const data = products.map((product) => toCard(product));
+
+    return res.status(200).json({
+      success: true,
+      count: data.length,
+      data,
+    });
+  } catch (error) {
+    console.error("SEARCH PRODUCTS ERROR:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Product search failed.",
+    });
   }
-
-  const products = await Product.find(filter)
-    .select(PRODUCT_FIELDS)
-    .sort({ createdAt: -1 })
-    .limit(20)
-    .lean();
-
-  res.json({ success: true, data: products.map(toCard) });
 });
+
+
 
 export const updateTrending = handle(async (req, res) => {
   const { title, seeAllLink, isActive, items } = req.body;
