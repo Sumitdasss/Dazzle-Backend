@@ -9,6 +9,7 @@ import OrderRouter from "./Oder.route.js";
 import flashsellRouter from "./flashSale.routes.js";
 import trendingRouter from "./Trending.route.js";
 import reelRouter from "./Reel.route.js";
+import HomeBrandrouter from "./HomepageBrandSection.routes.js";
 
 const router = express.Router();
 
@@ -22,5 +23,6 @@ router.use("/order", OrderRouter);
 router.use("/Flashsell", flashsellRouter);
 router.use("/trending", trendingRouter);
 router.use("/reel", reelRouter);
+router.use("/homeBrand", HomeBrandrouter);
 
 export default router;
