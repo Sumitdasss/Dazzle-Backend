@@ -1325,6 +1325,7 @@ const emptyProductListResponse = (page, limit, message) => ({
    8. GET ALL PRODUCTS WITH FILTERS
 ===================================================== */
 
+
 export const getAllProduct = async (req, res) => {
   try {
     const cacheKey = `all:${JSON.stringify(req.query)}`;
@@ -1333,6 +1334,10 @@ export const getAllProduct = async (req, res) => {
     if (cached.hit) {
       return res.status(200).json(cached.data);
     }
+
+    // ==========================================
+    // PAGINATION
+    // ==========================================
 
     const page = Math.max(
       1,
@@ -1345,6 +1350,11 @@ export const getAllProduct = async (req, res) => {
     );
 
     const skip = (page - 1) * limit;
+
+    // ==========================================
+    // QUERY PARAMETERS
+    // ==========================================
+
     const categoryQuery = cleanString(req.query.category).toLowerCase();
     const brandQuery = cleanString(req.query.brand);
     const stockQuery = cleanString(req.query.stock).toLowerCase();
@@ -1353,8 +1363,15 @@ export const getAllProduct = async (req, res) => {
 
     const filter = {};
 
+    // ==========================================
+    // CATEGORY FILTER
+    // ==========================================
+
     if (categoryQuery) {
-      const found = await applyCategoryFilter(filter, categoryQuery);
+      const found = await applyCategoryFilter(
+        filter,
+        categoryQuery
+      );
 
       if (!found) {
         return sendCachedResponse(
@@ -1366,21 +1383,65 @@ export const getAllProduct = async (req, res) => {
       }
     }
 
-    // Brand filter (slug based)
-    // ?brand=oneplus  অথবা  ?brand=oneplus,apple
-    // brand নাম ("OnePlus") পাঠালেও slugify হয়ে একই কাজ করবে।
-    // ক্যাটাগরি ছাড়া শুধু brand দিলে ওই ব্র্যান্ডের সব ক্যাটাগরির প্রোডাক্ট আসবে।
+    // ==========================================
+    // BRAND FILTER
+    // Supports:
+    // ?brand=apple
+    // ?brand=Apple
+    // ?brand=apple,samsung
+    // ?brand=BRAND_OBJECT_ID
+    // ==========================================
+
     if (brandQuery) {
-      const brandSlugs = [
+      const brandTokens = [
         ...new Set(
           brandQuery
             .split(",")
-            .map((brand) => slugify(brand))
+            .map((item) => cleanString(item))
             .filter(Boolean)
         ),
       ];
 
-      if (!brandSlugs.length) {
+      const brandConditions = [];
+
+      for (const token of brandTokens) {
+        const slug = slugify(token);
+
+        if (mongoose.Types.ObjectId.isValid(token)) {
+          brandConditions.push({
+            _id: new mongoose.Types.ObjectId(token),
+          });
+        } else {
+          brandConditions.push({
+            slug,
+          });
+
+          brandConditions.push({
+            name: {
+              $regex: `^${token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
+              $options: "i",
+            },
+          });
+        }
+      }
+
+      const matchedBrands = await Brand.find({
+        $or: brandConditions,
+      })
+        .select("_id name slug")
+        .lean();
+
+      const brandIds = matchedBrands.map((brand) => brand._id);
+
+      const brandSlugs = [
+        ...new Set(
+          matchedBrands
+            .map((brand) => brand.slug)
+            .filter(Boolean)
+        ),
+      ];
+
+      if (!brandIds.length && !brandSlugs.length) {
         return sendCachedResponse(
           res,
           cacheKey,
@@ -1389,8 +1450,30 @@ export const getAllProduct = async (req, res) => {
         );
       }
 
-      filter.brandSlug = { $in: brandSlugs };
+      const brandFilterConditions = [];
+
+      if (brandIds.length) {
+        brandFilterConditions.push({
+          brand: { $in: brandIds },
+        });
+      }
+
+      if (brandSlugs.length) {
+        brandFilterConditions.push({
+          brandSlug: { $in: brandSlugs },
+        });
+      }
+
+      filter.$and = filter.$and || [];
+
+      filter.$and.push({
+        $or: brandFilterConditions,
+      });
     }
+
+    // ==========================================
+    // PRICE FILTER
+    // ==========================================
 
     if (
       req.query.minPrice !== undefined ||
@@ -1420,18 +1503,34 @@ export const getAllProduct = async (req, res) => {
       const conditions = [];
 
       if (min !== null) {
-        conditions.push({ $gte: [effectivePriceExpression, min] });
+        conditions.push({
+          $gte: [effectivePriceExpression, min],
+        });
       }
 
       if (max !== null) {
-        conditions.push({ $lte: [effectivePriceExpression, max] });
+        conditions.push({
+          $lte: [effectivePriceExpression, max],
+        });
       }
 
-      filter.$expr = { $and: conditions };
+      filter.$expr = {
+        $and: conditions,
+      };
     }
 
-    // Flag filters: isFeatured, isTrending, isBestSeller, isNew, isBrand, isActive
-    const appliedFlags = applyFlagFilters(filter, req.query);
+    // ==========================================
+    // PRODUCT FLAGS
+    // ==========================================
+
+    const appliedFlags = applyFlagFilters(
+      filter,
+      req.query
+    );
+
+    // ==========================================
+    // STOCK FILTER
+    // ==========================================
 
     if (stockQuery === "in-stock") {
       filter.stock = { $gt: 0 };
@@ -1441,6 +1540,10 @@ export const getAllProduct = async (req, res) => {
       filter.stock = { $lte: 0 };
     }
 
+    // ==========================================
+    // OFFER FILTER
+    // ==========================================
+
     if (["true", "1", "yes"].includes(offerQuery)) {
       const offerConditions = [
         { $lt: ["$discountPrice", "$price"] },
@@ -1448,21 +1551,40 @@ export const getAllProduct = async (req, res) => {
       ];
 
       filter.$expr = filter.$expr
-        ? { $and: [filter.$expr, ...offerConditions] }
-        : { $and: offerConditions };
+        ? {
+            $and: [
+              filter.$expr,
+              ...offerConditions,
+            ],
+          }
+        : {
+            $and: offerConditions,
+          };
     }
 
-    const sortOption = sortOptions[sortQuery] || sortOptions.newest;
+    // ==========================================
+    // SORT
+    // ==========================================
+
+    const sortOption =
+      sortOptions[sortQuery] || sortOptions.newest;
+
+    // ==========================================
+    // DATABASE QUERIES
+    // IMPORTANT:
+    // এখানে brand populate করা হচ্ছে না।
+    // কারণ পুরোনো ডেটায় brand: "Apple" থাকলে
+    // Mongoose ObjectId CastError দিতে পারে।
+    // ==========================================
 
     const [products, total, facetRows] = await Promise.all([
       Product.find(filter)
         .select("-__v")
         .populate("category", "name slug")
-  .populate("subCategory", "name slug")
-  .populate("childCategory", "name slug")
-  .populate("subChildCategory", "name slug")
-  .populate("additionalCategories", "name slug")
-  .populate("brand", "name slug")
+        .populate("subCategory", "name slug")
+        .populate("childCategory", "name slug")
+        .populate("subChildCategory", "name slug")
+        .populate("additionalCategories", "name slug")
         .sort(sortOption)
         .skip(skip)
         .limit(limit)
@@ -1471,10 +1593,13 @@ export const getAllProduct = async (req, res) => {
       Product.countDocuments(filter),
 
       Product.aggregate([
-        { $match: filter },
+        {
+          $match: filter,
+        },
         {
           $project: {
             brand: 1,
+            brandSlug: 1,
             series: 1,
             displaySize: 1,
             display: 1,
@@ -1489,68 +1614,331 @@ export const getAllProduct = async (req, res) => {
         {
           $group: {
             _id: null,
-            brands: { $addToSet: "$brand" },
-            series: { $addToSet: "$series" },
+
+            brands: {
+              $addToSet: "$brand",
+            },
+
+            brandSlugs: {
+              $addToSet: "$brandSlug",
+            },
+
+            series: {
+              $addToSet: "$series",
+            },
+
             displaySizes: {
               $addToSet: {
                 $ifNull: [
                   "$displaySize",
-                  { $ifNull: ["$display", "$screenSize"] },
+                  {
+                    $ifNull: [
+                      "$display",
+                      "$screenSize",
+                    ],
+                  },
                 ],
               },
             },
-            processors: { $addToSet: "$processor" },
-            colors: { $push: "$colors" },
-            variants: { $push: "$variants" },
-            storageFields: { $push: "$storage" },
-            prices: { $push: "$effectivePrice" },
+
+            processors: {
+              $addToSet: "$processor",
+            },
+
+            colors: {
+              $push: "$colors",
+            },
+
+            variants: {
+              $push: "$variants",
+            },
+
+            storageFields: {
+              $push: "$storage",
+            },
+
+            prices: {
+              $push: "$effectivePrice",
+            },
           },
         },
       ]),
     ]);
 
+    // ==========================================
+    // RESOLVE BRAND INFORMATION
+    // Supports ObjectId and legacy String values
+    // ==========================================
+
     const facet = facetRows[0] || {};
+
+    const allBrandValues = [
+      ...products.map((product) => product.brand),
+      ...(facet.brands || []),
+    ];
+
+    const allBrandSlugs = [
+      ...products.map((product) => product.brandSlug),
+      ...(facet.brandSlugs || []),
+    ];
+
+    const brandIds = [];
+    const brandNames = [];
+    const brandSlugValues = [];
+
+    for (const value of allBrandValues) {
+      if (!value) continue;
+
+      const rawValue =
+        typeof value === "object" && value._id
+          ? String(value._id)
+          : String(value);
+
+      if (mongoose.Types.ObjectId.isValid(rawValue)) {
+        brandIds.push(
+          new mongoose.Types.ObjectId(rawValue)
+        );
+      } else {
+        brandNames.push(rawValue.trim());
+      }
+    }
+
+    for (const value of allBrandSlugs) {
+      if (value && typeof value === "string") {
+        brandSlugValues.push(slugify(value));
+      }
+    }
+
+    const brandLookupConditions = [];
+
+    if (brandIds.length) {
+      brandLookupConditions.push({
+        _id: {
+          $in: [...new Map(
+            brandIds.map((id) => [String(id), id])
+          ).values()],
+        },
+      });
+    }
+
+    if (brandNames.length) {
+      brandLookupConditions.push({
+        name: {
+          $in: [...new Set(brandNames)],
+        },
+        },
+      );
+    }
+
+    if (brandSlugValues.length) {
+      brandLookupConditions.push({
+        slug: {
+          $in: [...new Set(brandSlugValues)],
+        },
+      });
+    }
+
+    const brandDocuments = brandLookupConditions.length
+      ? await Brand.find({
+          $or: brandLookupConditions,
+        })
+          .select("_id name slug")
+          .lean()
+      : [];
+
+    // ==========================================
+    // BRAND MAP
+    // ==========================================
+
+    const brandById = new Map();
+    const brandBySlug = new Map();
+    const brandByName = new Map();
+
+    for (const brand of brandDocuments) {
+      brandById.set(String(brand._id), brand);
+
+      if (brand.slug) {
+        brandBySlug.set(
+          slugify(brand.slug),
+          brand
+        );
+      }
+
+      if (brand.name) {
+        brandByName.set(
+          brand.name.toLowerCase().trim(),
+          brand
+        );
+      }
+    }
+
+    // ==========================================
+    // ATTACH BRAND NAME TO PRODUCTS
+    // ==========================================
+
+    const formattedProducts = products.map((product) => {
+      const rawBrand = product.brand;
+
+      const rawBrandId =
+        rawBrand && typeof rawBrand === "object"
+          ? String(rawBrand._id || "")
+          : rawBrand
+            ? String(rawBrand)
+            : "";
+
+      const rawBrandName =
+        rawBrand && typeof rawBrand === "string" &&
+        !mongoose.Types.ObjectId.isValid(rawBrand)
+          ? rawBrand.trim()
+          : "";
+
+      const brandSlug = slugify(
+        product.brandSlug || rawBrandName
+      );
+
+      const brand =
+        (rawBrandId && brandById.get(rawBrandId)) ||
+        (brandSlug && brandBySlug.get(brandSlug)) ||
+        (rawBrandName &&
+          brandByName.get(rawBrandName.toLowerCase())) ||
+        null;
+
+      return {
+        ...product,
+
+        brand: brand
+          ? {
+              _id: brand._id,
+              name: brand.name,
+              slug: brand.slug,
+            }
+          : rawBrandName
+            ? {
+                _id: null,
+                name: rawBrandName,
+                slug: brandSlug,
+              }
+            : null,
+
+        brandSlug:
+          brand?.slug ||
+          product.brandSlug ||
+          brandSlug ||
+          "",
+      };
+    });
+
+    // ==========================================
+    // STORAGE FILTER
+    // ==========================================
 
     const storageValues = [
       ...(facet.storageFields || []).flatMap((value) =>
-        Array.isArray(value) ? value : value ? [value] : []
+        Array.isArray(value)
+          ? value
+          : value
+            ? [value]
+            : []
       ),
+
       ...(facet.variants || []).flatMap((variants) =>
         Array.isArray(variants)
-          ? variants.map((variant) => variant?.storage).filter(Boolean)
+          ? variants
+              .map((variant) => variant?.storage)
+              .filter(Boolean)
           : []
       ),
     ];
 
-    const colorValues = (facet.colors || []).flatMap((colors) =>
-      Array.isArray(colors)
-        ? colors.map((color) =>
-            typeof color === "string" ? color : color?.name
-          )
-        : []
+    // ==========================================
+    // COLOR FILTER
+    // ==========================================
+
+    const colorValues = (facet.colors || []).flatMap(
+      (colors) =>
+        Array.isArray(colors)
+          ? colors.map((color) =>
+              typeof color === "string"
+                ? color
+                : color?.name
+            )
+          : []
     );
 
+    // ==========================================
+    // PRICE FILTER VALUES
+    // ==========================================
+
     const validPrices = (facet.prices || []).filter(
-      (price) => typeof price === "number" && Number.isFinite(price)
+      (price) =>
+        typeof price === "number" &&
+        Number.isFinite(price)
     );
+
+    // ==========================================
+    // CATEGORY INFORMATION
+    // ==========================================
 
     const selected = categoryQuery
       ? await findCategoryBySlug(categoryQuery)
       : null;
 
+    // ==========================================
+    // BRAND FACET
+    // ==========================================
+
+    const facetBrandList = [];
+
+    for (const value of [
+      ...(facet.brands || []),
+    ]) {
+      if (!value) continue;
+
+      const rawId =
+        typeof value === "object" && value._id
+          ? String(value._id)
+          : String(value);
+
+      const brand = mongoose.Types.ObjectId.isValid(rawId)
+        ? brandById.get(rawId)
+        : brandByName.get(rawId.toLowerCase());
+
+      if (brand?.name) {
+        facetBrandList.push(brand.name);
+      } else if (!mongoose.Types.ObjectId.isValid(rawId)) {
+        facetBrandList.push(rawId);
+      }
+    }
+
+    for (const slug of facet.brandSlugs || []) {
+      if (!slug) continue;
+
+      const brand = brandBySlug.get(slugify(slug));
+
+      if (brand?.name) {
+        facetBrandList.push(brand.name);
+      }
+    }
+
+    // ==========================================
+    // FINAL RESPONSE
+    // ==========================================
+
     const response = {
       success: true,
-      count: products.length,
+
+      count: formattedProducts.length,
       total,
+
       page,
       limit,
       totalPages: Math.ceil(total / limit),
-      products,
 
-      // Section title when exactly one flag filter is used
-      // e.g. ?isFeatured=true -> "Featured Products"
+      products: formattedProducts,
+
       sectionTitle:
-        appliedFlags.length === 1 && filter[appliedFlags[0]] === true
+        appliedFlags.length === 1 &&
+        filter[appliedFlags[0]] === true
           ? PRODUCT_FLAGS[appliedFlags[0]]
           : null,
 
@@ -1558,36 +1946,67 @@ export const getAllProduct = async (req, res) => {
         ? {
             name: selected.category.name,
             slug: selected.category.slug,
-            mainCategory: selected.category.mainCategory || null,
-            subCategory: selected.category.subCategory || null,
-            childCategory: selected.category.childCategory || null,
+            mainCategory:
+              selected.category.mainCategory || null,
+            subCategory:
+              selected.category.subCategory || null,
+            childCategory:
+              selected.category.childCategory || null,
           }
         : null,
 
       filters: {
-        brands: uniqueStrings(facet.brands || []),
+        brands: uniqueStrings(facetBrandList),
+
         series: uniqueStrings(facet.series || []),
-        displaySizes: uniqueStrings(facet.displaySizes || []),
+
+        displaySizes: uniqueStrings(
+          facet.displaySizes || []
+        ),
+
         storage: uniqueStrings(storageValues),
-        processors: uniqueStrings(facet.processors || []),
+
+        processors: uniqueStrings(
+          facet.processors || []
+        ),
+
         colors: uniqueStrings(colorValues),
+
         price: {
-          min: validPrices.length ? Math.min(...validPrices) : 0,
-          max: validPrices.length ? Math.max(...validPrices) : 0,
+          min: validPrices.length
+            ? Math.min(...validPrices)
+            : 0,
+
+          max: validPrices.length
+            ? Math.max(...validPrices)
+            : 0,
         },
       },
     };
 
-    return sendCachedResponse(res, cacheKey, response);
+    return sendCachedResponse(
+      res,
+      cacheKey,
+      response
+    );
+
   } catch (error) {
-    console.error("GET ALL PRODUCT ERROR:", error);
+    console.error(
+      "GET ALL PRODUCT ERROR:",
+      error
+    );
 
     return res.status(500).json({
       success: false,
       message: "Failed to get products",
+      error:
+        process.env.NODE_ENV === "development"
+          ? error.message
+          : undefined,
     });
   }
 };
+
 
 /* =====================================================
    9. SEARCH PRODUCTS
@@ -1840,6 +2259,7 @@ export const getProductById = async (req, res) => {
    GET /products/slug/:slug   (an ObjectId is accepted too)
 ===================================================== */
 
+
 export const getProductBySlug = async (req, res) => {
   try {
     const slug = cleanString(req.params.slug);
@@ -1851,17 +2271,35 @@ export const getProductBySlug = async (req, res) => {
       });
     }
 
+    // ==========================================
+    // CACHE
+    // ==========================================
+
     const cacheKey = `by-slug:${slug.toLowerCase()}`;
+
     const cached = await getCachedResponse(res, cacheKey);
 
     if (cached.hit) {
       return res.status(200).json(cached.data);
     }
 
+    // ==========================================
+    // PRODUCT FILTER
+    // ==========================================
+
     const filter = {
       isActive: { $ne: false },
-      $or: [{ slug }, ...(isValidObjectId(slug) ? [{ _id: slug }] : [])],
+      $or: [
+        { slug },
+        ...(isValidObjectId(slug)
+          ? [{ _id: new mongoose.Types.ObjectId(slug) }]
+          : []),
+      ],
     };
+
+    // ==========================================
+    // FIND PRODUCT
+    // ==========================================
 
     const product = await Product.findOne(filter)
       .populate("category", "name slug")
@@ -1878,19 +2316,123 @@ export const getProductBySlug = async (req, res) => {
       });
     }
 
+    // ==========================================
+    // RESOLVE BRAND
+    // ==========================================
+
+    const rawBrand = product.brand;
+
+    let brandDocument = null;
+
+    if (rawBrand) {
+      const rawBrandValue =
+        typeof rawBrand === "object" && rawBrand._id
+          ? String(rawBrand._id)
+          : String(rawBrand);
+
+      // ObjectId Brand
+      if (mongoose.Types.ObjectId.isValid(rawBrandValue)) {
+        brandDocument = await Brand.findById(
+          rawBrandValue
+        )
+          .select("_id name slug")
+          .lean();
+      } else {
+        // Legacy String Brand: Apple, Samsung etc.
+        const escapedName = rawBrandValue.replace(
+          /[.*+?^${}()|[\]\\]/g,
+          "\\$&"
+        );
+
+        brandDocument = await Brand.findOne({
+          $or: [
+            {
+              name: {
+                $regex: `^${escapedName}$`,
+                $options: "i",
+              },
+            },
+            {
+              slug: slugify(rawBrandValue),
+            },
+          ],
+        })
+          .select("_id name slug")
+          .lean();
+      }
+    }
+
+    // ==========================================
+    // BRAND FALLBACK
+    // ==========================================
+
+    if (!brandDocument && product.brandSlug) {
+      brandDocument = await Brand.findOne({
+        slug: slugify(product.brandSlug),
+      })
+        .select("_id name slug")
+        .lean();
+    }
+
+    // ==========================================
+    // FINAL PRODUCT RESPONSE
+    // ==========================================
+
+    const rawBrandName =
+      typeof rawBrand === "string" &&
+      !mongoose.Types.ObjectId.isValid(rawBrand)
+        ? rawBrand.trim()
+        : "";
+
+    const finalProduct = {
+      ...product,
+
+      brand: brandDocument
+        ? {
+            _id: brandDocument._id,
+            name: brandDocument.name,
+            slug: brandDocument.slug,
+          }
+        : rawBrandName
+          ? {
+              _id: null,
+              name: rawBrandName,
+              slug: slugify(rawBrandName),
+            }
+          : null,
+
+      brandSlug:
+        brandDocument?.slug ||
+        product.brandSlug ||
+        (rawBrandName ? slugify(rawBrandName) : ""),
+    };
+
+    // ==========================================
+    // RESPONSE
+    // ==========================================
+
     return sendCachedResponse(res, cacheKey, {
       success: true,
-      product,
+      product: finalProduct,
     });
+
   } catch (error) {
-    console.error("GET PRODUCT BY SLUG ERROR:", error);
+    console.error(
+      "GET PRODUCT BY SLUG ERROR:",
+      error
+    );
 
     return res.status(500).json({
       success: false,
       message: "Failed to get product",
+      error:
+        process.env.NODE_ENV === "development"
+          ? error.message
+          : undefined,
     });
   }
 };
+
 
 /* =====================================================
    11. DELETE PRODUCT
