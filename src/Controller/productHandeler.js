@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import Product from "../Model/Product.model.js";
+import Brand from "../Model/Brand.model.js";
 import Review from "../Model/Reviwe.model.js";
 import cloudinary from "../Config/cloudinary.js";
 import {
@@ -432,7 +433,47 @@ const normalizeSpecificationGroups = (groups) =>
    6. ADD AND UPDATE PRODUCT
 ===================================================== */
 
+// ==========================================
+// BRAND VALIDATION
+// ==========================================
 
+const resolveBrand = async (value) => {
+  const raw = cleanString(value);
+
+  if (!raw) {
+    return {
+      brand: null,
+      brandSlug: "",
+    };
+  }
+
+  let brandDoc = null;
+
+  // Frontend থেকে Brand ID এলে
+  if (isValidObjectId(raw)) {
+    brandDoc = await Brand.findById(raw)
+      .select("_id name slug")
+      .lean();
+  } else {
+    // পুরোনো string/name এলে
+    const normalizedSlug = slugify(raw);
+
+    brandDoc = await Brand.findOne({
+      slug: normalizedSlug,
+    })
+      .select("_id name slug")
+      .lean();
+  }
+
+  if (!brandDoc) {
+    throw new Error("Brand not found");
+  }
+
+  return {
+    brand: brandDoc._id,
+    brandSlug: brandDoc.slug || slugify(brandDoc.name),
+  };
+};
 const saveProduct = async (req, res, isUpdate = false) => {
   let isSaved = false;
 
@@ -567,6 +608,13 @@ const saveProduct = async (req, res, isUpdate = false) => {
     // ======================================
 
     const variants = normalizeVariants(variantsInput);
+
+const brandData = await resolveBrand(
+  getValue(
+    "brand",
+    existingProduct?.brand?.toString() || ""
+  )
+);
 
     // ======================================
     // ADDITIONAL CATEGORIES
@@ -873,11 +921,8 @@ const saveProduct = async (req, res, isUpdate = false) => {
 
       additionalCategories,
 
-      brand: cleanString(getValue("brand")),
-
-      brandSlug: slugify(
-        cleanString(getValue("brand"))
-      ),
+     brand: brandData.brand,
+brandSlug: brandData.brandSlug,
 
       price,
       discountPrice,
@@ -1413,10 +1458,11 @@ export const getAllProduct = async (req, res) => {
       Product.find(filter)
         .select("-__v")
         .populate("category", "name slug")
-        .populate("subCategory", "name slug")
-        .populate("childCategory", "name slug")
-        .populate("subChildCategory", "name slug")
-        .populate("additionalCategories", "name slug")
+  .populate("subCategory", "name slug")
+  .populate("childCategory", "name slug")
+  .populate("subChildCategory", "name slug")
+  .populate("additionalCategories", "name slug")
+  .populate("brand", "name slug")
         .sort(sortOption)
         .skip(skip)
         .limit(limit)
