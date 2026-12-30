@@ -11,7 +11,7 @@ import {
 } from "../Controller/reel.Controller.js";
 
 import { reelUpload } from "../middlewares/upload.js";
-import {searchProducts} from "../Controller/searchHandeler.js"
+
 const reelRouter = express.Router();
 
 const multerUpload = reelUpload.fields([
@@ -39,7 +39,7 @@ reelRouter.get("/getPublicReels", getPublicReels);
 ========================================= */
 
 reelRouter.get("/admin/getAdminReels", getAdminReels);
-reelRouter.get("/admin/search", searchProducts);
+reelRouter.get("/admin/search", searchReelProducts);
 reelRouter.post("/admin/addReel", reelFiles, addReel);
 reelRouter.put("/admin/order", reorderReels);
 reelRouter.put("/updateReel/:id", reelFiles, updateReel);

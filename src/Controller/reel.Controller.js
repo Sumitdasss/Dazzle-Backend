@@ -2,12 +2,14 @@ import mongoose from "mongoose";
 import cloudinary from "../Config/cloudinary.js";
 import Reel from "../Model/reel.model.js";
 import Product from "../Model/Product.model.js"; 
-
+import {
+  searchProducts as smartSearchProducts,
+} from "../Controller/searchHandeler.js";
 
 const PRODUCT_FIELDS =
   "name slug images imageColors price discountPrice stock isActive " +
   "variants._id variants.color variants.variantName variants.region " +
-  "variants.ram variants.storage variants.price variants.stock";
+  "variants.ram variants.storage variants.price variants.stock variants.sku";
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 
@@ -161,23 +163,107 @@ export const getAdminReels = handle(async (req, res) => {
   res.json({ success: true, data: (await listReels()).map(toReel) });
 });
 
-export const searchReelProducts = handle(async (req, res) => {
-  const q = String(req.query.q || "").trim().slice(0, 80);
-  const filter = { isActive: true };
 
-  if (q) {
-    const regex = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
-    filter.$or = [{ name: regex }, { slug: regex }, { "variants.sku": regex }];
+
+export const searchReelProducts = async (req, res) => {
+  try {
+    // ==========================================
+    // STEP 1: Existing Smart Search ব্যবহার
+    // ==========================================
+
+    let searchStatus = 200;
+    let searchResponse = null;
+
+    const mockRes = {
+      status(code) {
+        searchStatus = code;
+        return this;
+      },
+
+      set() {
+        return this;
+      },
+
+      json(data) {
+        searchResponse = data;
+        return this;
+      },
+    };
+
+    await smartSearchProducts(req, mockRes);
+
+    if (searchStatus >= 400) {
+      return res.status(searchStatus).json(searchResponse);
+    }
+
+    const smartProducts = searchResponse?.products || [];
+
+    if (!smartProducts.length) {
+      return res.json({
+        success: true,
+        data: [],
+        query: searchResponse?.query || "",
+        count: 0,
+        total: 0,
+        didYouMean: searchResponse?.didYouMean || null,
+      });
+    }
+
+    // ==========================================
+    // STEP 2: Smart Search-এর Product IDs
+    // ==========================================
+
+    const ids = smartProducts.map((p) => p._id);
+
+    // ==========================================
+    // STEP 3: Full Product Information
+    // ==========================================
+
+    const fullProducts = await Product.find({
+      _id: { $in: ids },
+      isActive: { $ne: false },
+    })
+      .select(PRODUCT_FIELDS)
+      .lean();
+
+    // ==========================================
+    // STEP 4: Preserve Smart Search Ranking
+    // ==========================================
+
+    const productMap = new Map(
+      fullProducts.map((p) => [String(p._id), p])
+    );
+
+    const data = ids
+      .map((id) => productMap.get(String(id)))
+      .filter(Boolean)
+      .map((product) => toOption(product));
+
+    // ==========================================
+    // STEP 5: Final Response
+    // ==========================================
+
+    return res.json({
+      success: true,
+      data,
+      query: searchResponse.query,
+      count: data.length,
+      total: searchResponse.total,
+      didYouMean: searchResponse.didYouMean || null,
+      matchedCategories: searchResponse.matchedCategories || [],
+    });
+
+  } catch (error) {
+    console.error("REEL SMART SEARCH ERROR:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Reel product search failed",
+    });
   }
+};
 
-  const products = await Product.find(filter)
-    .select(PRODUCT_FIELDS)
-    .sort({ createdAt: -1 })
-    .limit(20)
-    .lean();
 
-  res.json({ success: true, data: products.map(toOption) });
-});
 
 export const addReel = handle(async (req, res) => {
   const videoFile = req.files?.video?.[0];
