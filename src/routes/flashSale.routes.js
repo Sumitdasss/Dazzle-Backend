@@ -8,6 +8,7 @@ import {
   createFlashSale,
   updateFlashSale,
   deleteFlashSale,
+  getFlashSaleProductById,
 } from "../Controller/flashSale.controller.js";
 
 const flashsellRouter = Router();
@@ -40,6 +41,11 @@ flashsellRouter.put(
 flashsellRouter.delete(
   "/deleteFlashSale/:id",
   deleteFlashSale
+);
+
+flashsellRouter.get(
+  "/product/:id",
+  getFlashSaleProductById
 );
 
 export default flashsellRouter;

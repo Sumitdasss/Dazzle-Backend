@@ -1,6 +1,7 @@
 
 import mongoose from "mongoose";
 import FlashSale from "../Model/FlashSale.model.js";
+import Product from "../Model/Product.model.js";
 import MainOrder from "../Model/Oder.model.js";
 import { HttpError, asyncHandler } from "../Utils/httpError.js";
 
@@ -253,3 +254,31 @@ export const deleteFlashSale = asyncHandler(async (req, res) => {
     message: "Flash sale deleted",
   });
 });
+
+
+// ==========================================
+// ADMIN: GET PRODUCT BY ID
+// ==========================================
+
+export const getFlashSaleProductById = asyncHandler(
+  async (req, res) => {
+    const { id } = req.params;
+
+    if (!mongoose.isValidObjectId(id)) {
+      throw new HttpError(400, "Invalid product ID");
+    }
+
+    const product = await Product.findById(id).select(
+      PRODUCT_SELECT
+    );
+
+    if (!product) {
+      throw new HttpError(404, "Product not found");
+    }
+
+    res.status(200).json({
+      success: true,
+      data: product,
+    });
+  }
+);
