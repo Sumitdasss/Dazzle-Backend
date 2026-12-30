@@ -1,4 +1,3 @@
-
 import multer from "multer";
 import { CloudinaryStorage } from "multer-storage-cloudinary";
 import cloudinary from "../Config/cloudinary.js";
@@ -10,6 +9,21 @@ const allowedTypes = [
   "image/jpg",
 ];
 
+const allowedVideoTypes = ["video/mp4", "video/webm", "video/quicktime"];
+
+const makePublicId = (file) => {
+  const baseName = file.originalname
+    .replace(/\.[^/.]+$/, "")
+    .replace(/[^a-zA-Z0-9_-]/g, "_")
+    .slice(0, 80);
+
+  return `${baseName}-${Date.now()}-${Math.round(Math.random() * 100000)}`;
+};
+
+/* =========================================
+   IMAGE UPLOAD (product, category, banner)
+========================================= */
+
 const storage = new CloudinaryStorage({
   cloudinary,
 
@@ -17,11 +31,6 @@ const storage = new CloudinaryStorage({
     if (!allowedTypes.includes(file.mimetype)) {
       throw new Error("Only JPG, PNG and WEBP images are allowed.");
     }
-
-    const baseName = file.originalname
-      .replace(/\.[^/.]+$/, "")
-      .replace(/[^a-zA-Z0-9_-]/g, "_")
-      .slice(0, 80);
 
     let folder = "dazzle/products";
 
@@ -39,15 +48,11 @@ const storage = new CloudinaryStorage({
       }
     }
 
-    const publicId = `${baseName}-${Date.now()}-${Math.round(
-      Math.random() * 100000
-    )}`;
-
     return {
       folder,
       resource_type: "image",
       allowed_formats: ["jpg", "jpeg", "png", "webp"],
-      public_id: publicId,
+      public_id: makePublicId(file),
       overwrite: false,
     };
   },
@@ -67,6 +72,48 @@ const upload = multer({
   limits: {
     fileSize: 5 * 1024 * 1024,
     files: 50,
+  },
+});
+
+/* =========================================
+   REEL UPLOAD (video + cover image)
+   fields: "video", "thumbnail"
+========================================= */
+
+const reelStorage = new CloudinaryStorage({
+  cloudinary,
+
+  params: async (req, file) => {
+    const isVideo = file.fieldname === "video";
+
+    return {
+      folder: isVideo ? "dazzle/reels" : "dazzle/reel-covers",
+      resource_type: isVideo ? "video" : "image",
+      allowed_formats: isVideo
+        ? ["mp4", "webm", "mov"]
+        : ["jpg", "jpeg", "png", "webp"],
+      public_id: makePublicId(file),
+      overwrite: false,
+    };
+  },
+});
+
+const reelFileFilter = (req, file, cb) => {
+  const types = file.fieldname === "video" ? allowedVideoTypes : allowedTypes;
+
+  if (types.includes(file.mimetype)) {
+    cb(null, true);
+  } else {
+    cb(new Error("Video: MP4, WEBM, MOV. Cover: JPG, PNG, WEBP."), false);
+  }
+};
+
+export const reelUpload = multer({
+  storage: reelStorage,
+  fileFilter: reelFileFilter,
+  limits: {
+    fileSize: 100 * 1024 * 1024,
+    files: 2,
   },
 });
 
