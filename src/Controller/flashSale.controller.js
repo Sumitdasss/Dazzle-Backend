@@ -144,8 +144,10 @@ export const getAllFlashSales = asyncHandler(async (req, res) => {
     .sort({ createdAt: -1 })
     .populate({
       path: "items.product",
-      select: PRODUCT_SELECT,
-    });
+      model: "Product",
+      select: "name slug images price discountPrice stock isActive variants",
+    })
+    .lean();
 
   res.json({
     success: true,
