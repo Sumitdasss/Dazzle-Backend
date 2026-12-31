@@ -11,6 +11,7 @@ import trendingRouter from "./Trending.route.js";
 import reelRouter from "./Reel.route.js";
 import HomeBrandrouter from "./HomepageBrandSection.routes.js";
 import NewArrivalsrouter from "./NewArrival.routes.js";
+import MostPopularrouter from "./MostPopular.routes.js";
 
 const router = express.Router();
 
@@ -26,5 +27,6 @@ router.use("/trending", trendingRouter);
 router.use("/reel", reelRouter);
 router.use("/homeBrand", HomeBrandrouter);
 router.use("/newArrival", NewArrivalsrouter);
+router.use("/MostPopuler", MostPopularrouter);
 
 export default router;
