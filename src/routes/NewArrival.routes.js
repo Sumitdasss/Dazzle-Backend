@@ -10,7 +10,7 @@ import {
   updateBanner,
   reorderBanners,
   deleteBanner,
-} from "../Controller/NewArrival.controller.js";
+} from "../Controller/newArrival.controller.js";
 
 // তোমার Upload Middleware-এর প্রকৃত Path অনুযায়ী Import Path ঠিক করবে।
 import upload from "../middlewares/upload.js";
