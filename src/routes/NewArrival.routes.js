@@ -5,63 +5,79 @@ import {
   getPublicNewArrivals,
   getAdminNewArrivals,
   updateNewArrivals,
+  updateBackground,
   addBanner,
   updateBanner,
   reorderBanners,
   deleteBanner,
-} from "../Controller/newArrival.controller.js";
+} from "../Controller/NewArrival.controller.js";
 
+// তোমার Upload Middleware-এর প্রকৃত Path অনুযায়ী Import Path ঠিক করবে।
 import upload from "../middlewares/upload.js";
 
-const NewArrivalsrouter = express.Router();
+const NewArrivalrouter = express.Router();
 
 // ==========================================
 // PUBLIC
 // ==========================================
 
-NewArrivalsrouter.get(
+NewArrivalrouter.get(
   "/getPublicNewArrivals",
   getPublicNewArrivals
 );
 
 // ==========================================
-// ADMIN
+// ADMIN: GET
 // ==========================================
 
-NewArrivalsrouter.get(
+NewArrivalrouter.get(
   "/getAdminNewArrivals",
   getAdminNewArrivals
 );
 
-NewArrivalsrouter.put(
+// ==========================================
+// ADMIN: UPDATE SECTION + PRODUCTS
+// ==========================================
+
+NewArrivalrouter.put(
   "/updateNewArrivals",
   updateNewArrivals
 );
 
 // ==========================================
-// ADMIN BANNERS
+// ADMIN: UPDATE BACKGROUND
 // ==========================================
 
-NewArrivalsrouter.post(
+NewArrivalrouter.put(
+  "/admin/updateBackground",
+  upload.single("image"),
+  updateBackground
+);
+
+// ==========================================
+// ADMIN: BANNERS
+// ==========================================
+
+NewArrivalrouter.post(
   "/admin/addBanner",
   upload.single("image"),
   addBanner
 );
 
-NewArrivalsrouter.put(
-  "/admin/banners/order",
-  reorderBanners
-);
-
-NewArrivalsrouter.put(
+NewArrivalrouter.put(
   "/admin/updateBanner/:bannerId",
   upload.single("image"),
   updateBanner
 );
 
-NewArrivalsrouter.delete(
+NewArrivalrouter.put(
+  "/admin/banners/order",
+  reorderBanners
+);
+
+NewArrivalrouter.delete(
   "/admin/deleteBanner/:bannerId",
   deleteBanner
 );
 
-export default NewArrivalsrouter;
+export default NewArrivalrouter;

@@ -12,47 +12,55 @@ export const NEW_ARRIVAL_BADGES = [
   "exclusive",
 ];
 
+export const BACKGROUND_MODES = [
+  "none",
+  "color",
+  "image",
+];
 
 // ==========================================
 // BANNER SCHEMA
 // ==========================================
 
-const bannerSchema = new mongoose.Schema({
-  image: {
-    type: String,
-    required: true,
+const bannerSchema = new mongoose.Schema(
+  {
+    image: {
+      type: String,
+      required: true,
+    },
+
+    imagePublicId: {
+      type: String,
+      default: "",
+    },
+
+    link: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+
+    alt: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+
+    position: {
+      type: String,
+      enum: ["top", "bottom"],
+      default: "top",
+    },
+
+    isActive: {
+      type: Boolean,
+      default: true,
+    },
   },
-
-  imagePublicId: {
-    type: String,
-    default: "",
-  },
-
-  link: {
-    type: String,
-    trim: true,
-    default: "",
-  },
-
-  alt: {
-    type: String,
-    trim: true,
-    default: "",
-  },
-
-  position: {
-    type: String,
-    enum: ["top", "bottom"],
-    default: "top",
-  },
-
-  isActive: {
-    type: Boolean,
-    default: true,
-  },
-
-});
-
+  {
+    timestamps: true,
+  }
+);
 
 // ==========================================
 // PRODUCT ITEM SCHEMA
@@ -81,7 +89,6 @@ const itemSchema = new mongoose.Schema(
     _id: false,
   }
 );
-
 
 // ==========================================
 // NEW ARRIVAL MAIN SCHEMA
@@ -112,10 +119,44 @@ const newArrivalSchema = new mongoose.Schema(
       default: true,
     },
 
+    // ======================================
+    // SECTION BACKGROUND
+    // ======================================
+
+    backgroundMode: {
+      type: String,
+      enum: BACKGROUND_MODES,
+      default: "none",
+    },
+
+    backgroundColor: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+
+    backgroundImage: {
+      type: String,
+      default: "",
+    },
+
+    backgroundImagePublicId: {
+      type: String,
+      default: "",
+    },
+
+    // ======================================
+    // BANNERS
+    // ======================================
+
     banners: {
       type: [bannerSchema],
       default: [],
     },
+
+    // ======================================
+    // PRODUCTS
+    // ======================================
 
     items: {
       type: [itemSchema],
@@ -127,10 +168,12 @@ const newArrivalSchema = new mongoose.Schema(
   }
 );
 
-
 // ==========================================
 // EXPORT MODEL
 // ==========================================
 
-export default mongoose.models.NewArrival ||
+const NewArrival =
+  mongoose.models.NewArrival ||
   mongoose.model("NewArrival", newArrivalSchema);
+
+export default NewArrival;

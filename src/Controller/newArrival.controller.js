@@ -1,8 +1,10 @@
 
 import mongoose from "mongoose";
+import cloudinary from "../Config/cloudinary.js";
 
 import NewArrival, {
   NEW_ARRIVAL_BADGES,
+  BACKGROUND_MODES,
 } from "../Model/NewArrival.model.js";
 
 import Product from "../Model/Product.model.js";
@@ -15,16 +17,24 @@ const PRODUCT_FIELDS = [
   "name",
   "slug",
   "images",
+  "image",
+  "thumbnail",
   "price",
   "discountPrice",
+  "discountPercentage",
   "stock",
-  "variants.price",
-  "variants.stock",
+  "variants",
   "isActive",
+  "warranty",
+  "warrantyPeriod",
+  "colors",
+  "sizes",
+  "ram",
+  "sku",
 ].join(" ");
 
 // ==========================================
-// ERROR HANDLER
+// ERROR HELPERS
 // ==========================================
 
 const fail = (status, message) => {
@@ -48,7 +58,7 @@ const handle = (fn) => async (req, res) => {
         ? 400
         : 500);
 
-    res.status(status).json({
+    return res.status(status).json({
       success: false,
       message:
         status === 500
@@ -59,15 +69,71 @@ const handle = (fn) => async (req, res) => {
 };
 
 // ==========================================
+// BOOLEAN HELPER
+// ==========================================
+
+const parseBoolean = (value, fallback = false) => {
+  if (value === undefined || value === null) {
+    return fallback;
+  }
+
+  return (
+    value === true ||
+    String(value).toLowerCase() === "true"
+  );
+};
+
+// ==========================================
+// COLOR VALIDATION
+// ==========================================
+
+const isValidHex = (value) =>
+  /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(
+    String(value || "").trim()
+  );
+
+const cleanHex = (value) => {
+  const color = String(value || "").trim();
+
+  if (!isValidHex(color)) {
+    throw fail(
+      400,
+      "Please provide a valid HEX color, e.g. #FF5733."
+    );
+  }
+
+  if (color.length === 4) {
+    return (
+      "#" +
+      color
+        .slice(1)
+        .split("")
+        .map((char) => char + char)
+        .join("")
+    ).toLowerCase();
+  }
+
+  return color.toLowerCase();
+};
+
+// ==========================================
 // GET OR CREATE SECTION
 // ==========================================
 
 const getSection = async () => {
   return NewArrival.findOneAndUpdate(
-    { key: "new-arrivals" },
+    {
+      key: "new-arrivals",
+    },
     {
       $setOnInsert: {
         key: "new-arrivals",
+        title: "New Arrivals",
+        seeAllLink: "/new-arrivals",
+        backgroundMode: "none",
+        backgroundColor: "",
+        backgroundImage: "",
+        backgroundImagePublicId: "",
       },
     },
     {
@@ -79,7 +145,7 @@ const getSection = async () => {
 };
 
 // ==========================================
-// IMAGE HELPER
+// CLOUDINARY HELPERS
 // ==========================================
 
 const getUploadedImage = (file) => {
@@ -94,6 +160,21 @@ const getUploadedImage = (file) => {
     image: file.path,
     imagePublicId: file.filename,
   };
+};
+
+const deleteCloudinaryImage = async (publicId) => {
+  if (!publicId) return;
+
+  try {
+    await cloudinary.uploader.destroy(publicId, {
+      resource_type: "image",
+    });
+  } catch (error) {
+    console.error(
+      "NEW ARRIVAL CLOUDINARY DELETE ERROR:",
+      error.message
+    );
+  }
 };
 
 // ==========================================
@@ -120,8 +201,25 @@ const cleanLink = (value = "") => {
 // PRODUCT CARD FORMAT
 // ==========================================
 
+const getImageUrl = (image) => {
+  if (!image) return "";
+
+  if (typeof image === "string") {
+    return image;
+  }
+
+  return (
+    image.url ||
+    image.secure_url ||
+    image.src ||
+    ""
+  );
+};
+
 const toCard = (product) => {
-  const variants = product.variants || [];
+  const variants = Array.isArray(product.variants)
+    ? product.variants
+    : [];
 
   const variantPrices = variants
     .map((variant) => Number(variant.price || 0))
@@ -154,21 +252,45 @@ const toCard = (product) => {
       )
     : Number(product.stock || 0);
 
+  const firstImage =
+    product.images?.[0] ||
+    product.image ||
+    product.thumbnail ||
+    "";
+
   return {
     _id: product._id,
     name: product.name,
     slug: product.slug,
-    image: product.images?.[0] || "",
+
+    image: getImageUrl(firstImage),
+
     price: finalPrice,
-    oldPrice: hasDiscount ? basePrice : 0,
+
+    oldPrice: hasDiscount
+      ? basePrice
+      : 0,
 
     discountPercent: hasDiscount
       ? Math.round(
           ((basePrice - finalPrice) / basePrice) * 100
         )
-      : 0,
+      : Number(product.discountPercentage || 0),
 
+    stock,
     inStock: stock > 0,
+
+    variants,
+
+    colors: product.colors || [],
+    sizes: product.sizes || [],
+    ram: product.ram || [],
+    sku: product.sku || "",
+
+    warranty: product.warranty || "",
+    warrantyPeriod: product.warrantyPeriod || "",
+
+    isActive: product.isActive,
   };
 };
 
@@ -187,13 +309,13 @@ const buildResponse = async (
 
   const data = section.toObject();
 
-  data.items = data.items
+  data.items = (data.items || [])
     .filter((item) => {
       if (!item.product) return false;
 
       if (
         publicOnly &&
-        !item.product.isActive
+        item.product.isActive === false
       ) {
         return false;
       }
@@ -206,8 +328,8 @@ const buildResponse = async (
     }));
 
   if (publicOnly) {
-    data.banners = data.banners.filter(
-      (banner) => banner.isActive
+    data.banners = (data.banners || []).filter(
+      (banner) => banner.isActive && banner.image
     );
   }
 
@@ -216,6 +338,7 @@ const buildResponse = async (
 
 // ==========================================
 // PUBLIC: GET NEW ARRIVALS
+// GET /getPublicNewArrivals
 // ==========================================
 
 export const getPublicNewArrivals = handle(
@@ -231,7 +354,7 @@ export const getPublicNewArrivals = handle(
       data.banners = [];
     }
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       data,
     });
@@ -240,6 +363,7 @@ export const getPublicNewArrivals = handle(
 
 // ==========================================
 // ADMIN: GET NEW ARRIVALS
+// GET /getAdminNewArrivals
 // ==========================================
 
 export const getAdminNewArrivals = handle(
@@ -248,7 +372,7 @@ export const getAdminNewArrivals = handle(
 
     const data = await buildResponse(section);
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       data,
     });
@@ -257,6 +381,7 @@ export const getAdminNewArrivals = handle(
 
 // ==========================================
 // ADMIN: UPDATE NEW ARRIVALS
+// PUT /updateNewArrivals
 // ==========================================
 
 export const updateNewArrivals = handle(
@@ -289,9 +414,10 @@ export const updateNewArrivals = handle(
     }
 
     if (isActive !== undefined) {
-      section.isActive =
-        isActive === true ||
-        String(isActive) === "true";
+      section.isActive = parseBoolean(
+        isActive,
+        section.isActive
+      );
     }
 
     if (items !== undefined) {
@@ -326,7 +452,10 @@ export const updateNewArrivals = handle(
             ? item.badge
             : "new",
 
-          isOfficial: Boolean(item.isOfficial),
+          isOfficial: parseBoolean(
+            item.isOfficial,
+            false
+          ),
         });
       }
 
@@ -334,9 +463,11 @@ export const updateNewArrivals = handle(
         (item) => item.product
       );
 
-      const existingProducts = await Product.find({
-        _id: { $in: productIds },
-      }).select("_id");
+      const existingProducts = productIds.length
+        ? await Product.find({
+            _id: { $in: productIds },
+          }).select("_id")
+        : [];
 
       const existingIds = new Set(
         existingProducts.map((product) =>
@@ -352,7 +483,7 @@ export const updateNewArrivals = handle(
 
     await section.save();
 
-    // Sync Product flag if your Product model has isNewArrival.
+    // Sync Product flag when Product schema supports isNewArrival.
     if (items !== undefined) {
       const currentIds = section.items.map(
         (item) => String(item.product)
@@ -367,8 +498,12 @@ export const updateNewArrivals = handle(
       if (removedIds.length) {
         updates.push(
           Product.updateMany(
-            { _id: { $in: removedIds } },
-            { $set: { isNewArrival: false } }
+            {
+              _id: { $in: removedIds },
+            },
+            {
+              $set: { isNewArrival: false },
+            }
           )
         );
       }
@@ -376,8 +511,12 @@ export const updateNewArrivals = handle(
       if (currentIds.length) {
         updates.push(
           Product.updateMany(
-            { _id: { $in: currentIds } },
-            { $set: { isNewArrival: true } }
+            {
+              _id: { $in: currentIds },
+            },
+            {
+              $set: { isNewArrival: true },
+            }
           )
         );
       }
@@ -387,7 +526,7 @@ export const updateNewArrivals = handle(
 
     const data = await buildResponse(section);
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       message: "New Arrivals updated successfully.",
       data,
@@ -396,7 +535,109 @@ export const updateNewArrivals = handle(
 );
 
 // ==========================================
+// ADMIN: UPDATE SECTION BACKGROUND
+// PUT /admin/updateBackground
+// FormData: backgroundMode, backgroundColor, image
+// ==========================================
+
+export const updateBackground = handle(
+  async (req, res) => {
+    const section = await getSection();
+
+    const backgroundMode = String(
+      req.body?.backgroundMode || ""
+    ).trim();
+
+    if (!BACKGROUND_MODES.includes(backgroundMode)) {
+      throw fail(
+        400,
+        "Background mode must be none, color or image."
+      );
+    }
+
+    const oldPublicId =
+      section.backgroundImagePublicId;
+
+    // ======================================
+    // NO BACKGROUND
+    // ======================================
+
+    if (backgroundMode === "none") {
+      section.backgroundMode = "none";
+      section.backgroundColor = "";
+      section.backgroundImage = "";
+      section.backgroundImagePublicId = "";
+    }
+
+    // ======================================
+    // COLOR BACKGROUND
+    // ======================================
+
+    if (backgroundMode === "color") {
+      const color = cleanHex(
+        req.body?.backgroundColor
+      );
+
+      section.backgroundMode = "color";
+      section.backgroundColor = color;
+      section.backgroundImage = "";
+      section.backgroundImagePublicId = "";
+    }
+
+    // ======================================
+    // IMAGE BACKGROUND
+    // ======================================
+
+    if (backgroundMode === "image") {
+      if (req.file) {
+        const uploaded = getUploadedImage(req.file);
+
+        section.backgroundImage = uploaded.image;
+        section.backgroundImagePublicId =
+          uploaded.imagePublicId;
+      }
+
+      if (!section.backgroundImage) {
+        throw fail(
+          400,
+          "Please upload a background image first."
+        );
+      }
+
+      section.backgroundMode = "image";
+      section.backgroundColor = "";
+    }
+
+    await section.save();
+
+    // Delete old background when it is replaced or cleared.
+    const currentPublicId =
+      section.backgroundImagePublicId;
+
+    if (
+      oldPublicId &&
+      oldPublicId !== currentPublicId
+    ) {
+      await deleteCloudinaryImage(oldPublicId);
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Background updated successfully.",
+      data: {
+        backgroundMode: section.backgroundMode,
+        backgroundColor: section.backgroundColor,
+        backgroundImage: section.backgroundImage,
+        backgroundImagePublicId:
+          section.backgroundImagePublicId,
+      },
+    });
+  }
+);
+
+// ==========================================
 // ADMIN: ADD BANNER
+// POST /admin/addBanner
 // ==========================================
 
 export const addBanner = handle(
@@ -406,7 +647,12 @@ export const addBanner = handle(
     }
 
     const uploaded = getUploadedImage(req.file);
-    const link = cleanLink(req.body.link);
+    const link = cleanLink(req.body?.link);
+
+    const position =
+      req.body?.position === "bottom"
+        ? "bottom"
+        : "top";
 
     const section = await getSection();
 
@@ -414,19 +660,14 @@ export const addBanner = handle(
       image: uploaded.image,
       imagePublicId: uploaded.imagePublicId,
       link,
-      alt: String(req.body.alt || "").trim(),
-
-      position:
-        req.body.position === "bottom"
-          ? "bottom"
-          : "top",
-
+      alt: String(req.body?.alt || "").trim(),
+      position,
       isActive: true,
     });
 
     await section.save();
 
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
       message: "Banner added successfully.",
       data: section.banners,
@@ -436,6 +677,7 @@ export const addBanner = handle(
 
 // ==========================================
 // ADMIN: UPDATE BANNER
+// PUT /admin/updateBanner/:bannerId
 // ==========================================
 
 export const updateBanner = handle(
@@ -474,13 +716,18 @@ export const updateBanner = handle(
     }
 
     if (isActive !== undefined) {
-      banner.isActive =
-        isActive === true ||
-        String(isActive) === "true";
+      banner.isActive = parseBoolean(
+        isActive,
+        banner.isActive
+      );
     }
+
+    let oldPublicId = "";
 
     if (req.file) {
       const uploaded = getUploadedImage(req.file);
+
+      oldPublicId = banner.imagePublicId;
 
       banner.image = uploaded.image;
       banner.imagePublicId = uploaded.imagePublicId;
@@ -488,7 +735,14 @@ export const updateBanner = handle(
 
     await section.save();
 
-    res.status(200).json({
+    if (
+      oldPublicId &&
+      oldPublicId !== banner.imagePublicId
+    ) {
+      await deleteCloudinaryImage(oldPublicId);
+    }
+
+    return res.status(200).json({
       success: true,
       message: "Banner updated successfully.",
       data: section.banners,
@@ -498,11 +752,13 @@ export const updateBanner = handle(
 
 // ==========================================
 // ADMIN: REORDER BANNERS
+// PUT /admin/banners/order
 // ==========================================
 
 export const reorderBanners = handle(
   async (req, res) => {
     const ids = req.body?.ids;
+
     const section = await getSection();
 
     const valid =
@@ -525,7 +781,7 @@ export const reorderBanners = handle(
 
     await section.save();
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       message: "Banner order updated.",
       data: section.banners,
@@ -535,6 +791,7 @@ export const reorderBanners = handle(
 
 // ==========================================
 // ADMIN: DELETE BANNER
+// DELETE /admin/deleteBanner/:bannerId
 // ==========================================
 
 export const deleteBanner = handle(
@@ -549,11 +806,15 @@ export const deleteBanner = handle(
       throw fail(404, "Banner not found.");
     }
 
+    const publicId = banner.imagePublicId;
+
     banner.deleteOne();
 
     await section.save();
 
-    res.status(200).json({
+    await deleteCloudinaryImage(publicId);
+
+    return res.status(200).json({
       success: true,
       message: "Banner deleted successfully.",
       data: section.banners,

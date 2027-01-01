@@ -10,8 +10,10 @@ import flashsellRouter from "./flashSale.routes.js";
 import trendingRouter from "./Trending.route.js";
 import reelRouter from "./Reel.route.js";
 import HomeBrandrouter from "./HomepageBrandSection.routes.js";
-import NewArrivalsrouter from "./NewArrival.routes.js";
+
 import MostPopularrouter from "./MostPopular.routes.js";
+import HotDealrouter from "./hotDeal.routes.js";
+import NewArrivalrouter from "./NewArrival.routes.js";
 
 const router = express.Router();
 
@@ -26,7 +28,8 @@ router.use("/Flashsell", flashsellRouter);
 router.use("/trending", trendingRouter);
 router.use("/reel", reelRouter);
 router.use("/homeBrand", HomeBrandrouter);
-router.use("/newArrival", NewArrivalsrouter);
+router.use("/newArrival", NewArrivalrouter);
 router.use("/MostPopuler", MostPopularrouter);
+router.use("/HotDeal", HotDealrouter);
 
 export default router;
