@@ -534,8 +534,7 @@ export const createMainCategory = async (req, res) => {
       });
     }
 
-    const { image, bannerImages } =
-      getCategoryImageData(req);
+    const { image, bannerImages } =getCategoryImageData(req);
 
     const category = await MainCategory.create({
       ...values,

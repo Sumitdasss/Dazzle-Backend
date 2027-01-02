@@ -15,6 +15,7 @@ import MostPopularrouter from "./MostPopular.routes.js";
 import HotDealrouter from "./hotDeal.routes.js";
 import NewArrivalrouter from "./NewArrival.routes.js";
 import FeatureProductrouter from "./featureProduct.routes.js";
+import Merchantrouter from "./Merchant.routes.js";
 
 const router = express.Router();
 
@@ -33,5 +34,6 @@ router.use("/newArrival", NewArrivalrouter);
 router.use("/MostPopuler", MostPopularrouter);
 router.use("/HotDeal", HotDealrouter);
 router.use("/FeatureProduct", FeatureProductrouter);
+router.use("/Merchant", Merchantrouter);
 
 export default router;

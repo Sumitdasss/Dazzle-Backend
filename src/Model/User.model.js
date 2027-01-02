@@ -62,6 +62,201 @@ const addressSchema = new mongoose.Schema(
 );
 
 // ==========================================
+// MERCHANT APPLICATION SCHEMA
+// ==========================================
+
+const merchantApplicationSchema = new mongoose.Schema(
+  {
+    // APPLICATION STATUS
+    status: {
+      type: String,
+      enum: [
+        "not_applied",
+        "pending",
+        "approved",
+        "rejected",
+      ],
+      default: "not_applied",
+    },
+
+    // STORE INFORMATION
+    storeName: {
+      type: String,
+      trim: true,
+      maxlength: 150,
+      default: "",
+    },
+
+    storeSlug: {
+      type: String,
+      lowercase: true,
+      trim: true,
+      default: "",
+    },
+
+    storeDescription: {
+      type: String,
+      trim: true,
+      maxlength: 2000,
+      default: "",
+    },
+
+    // SHOP LOGO - CLOUDINARY
+    storeLogo: {
+      url: {
+        type: String,
+        default: "",
+      },
+
+      publicId: {
+        type: String,
+        default: "",
+      },
+    },
+
+    // BUSINESS TYPE
+    businessType: {
+      type: String,
+      enum: [
+        "individual",
+        "sole_proprietorship",
+        "partnership",
+        "company",
+        "other",
+        "",
+      ],
+      default: "",
+    },
+
+    // BUSINESS CONTACT
+    businessEmail: {
+      type: String,
+      lowercase: true,
+      trim: true,
+      default: "",
+    },
+
+    businessPhone: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+
+    // BUSINESS ADDRESS
+    businessAddress: {
+      division: {
+        type: String,
+        default: "",
+      },
+
+      district: {
+        type: String,
+        default: "",
+      },
+
+      area: {
+        type: String,
+        default: "",
+      },
+
+      fullAddress: {
+        type: String,
+        default: "",
+      },
+
+      postalCode: {
+        type: String,
+        default: "",
+      },
+    },
+
+    // BUSINESS DOCUMENTS
+    documents: {
+      nidFront: {
+        type: String,
+        default: "",
+      },
+
+      nidBack: {
+        type: String,
+        default: "",
+      },
+
+      tradeLicense: {
+        type: String,
+        default: "",
+      },
+    },
+
+    // PAYMENT INFORMATION
+    paymentInformation: {
+      accountHolderName: {
+        type: String,
+        default: "",
+      },
+
+      bankName: {
+        type: String,
+        default: "",
+      },
+
+      accountNumber: {
+        type: String,
+        default: "",
+        select: false,
+      },
+
+      mobileBankingProvider: {
+        type: String,
+        default: "",
+      },
+
+      mobileBankingNumber: {
+        type: String,
+        default: "",
+        select: false,
+      },
+    },
+
+    // APPLICATION SUBMISSION
+    submittedAt: {
+      type: Date,
+      default: null,
+    },
+
+    // ADMIN REVIEW
+    reviewedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+    },
+
+    reviewedAt: {
+      type: Date,
+      default: null,
+    },
+
+    rejectionReason: {
+      type: String,
+      default: "",
+      trim: true,
+      maxlength: 1000,
+    },
+
+    adminNote: {
+      type: String,
+      default: "",
+      trim: true,
+      maxlength: 2000,
+    },
+  },
+  {
+    _id: false,
+    timestamps: true,
+  }
+);
+
+// ==========================================
 // USER SCHEMA
 // ==========================================
 
@@ -92,6 +287,12 @@ const userSchema = new mongoose.Schema(
     addresses: {
       type: [addressSchema],
       default: [],
+    },
+
+    // MERCHANT APPLICATION
+    merchantApplication: {
+      type: merchantApplicationSchema,
+      default: () => ({}),
     },
 
     // PASSWORD RESET OTP
@@ -143,6 +344,7 @@ const userSchema = new mongoose.Schema(
       type: String,
       enum: [
         "customer",
+        "merchant",
         "admin",
         "subadmin",
         "employee",
@@ -183,8 +385,23 @@ const userSchema = new mongoose.Schema(
 // INDEXES
 // ==========================================
 
-userSchema.index({ email: 1 }, { unique: true });
-userSchema.index({ phone: 1 }, { unique: true });
+userSchema.index(
+  { email: 1 },
+  { unique: true }
+);
+
+userSchema.index(
+  { phone: 1 },
+  { unique: true }
+);
+
+userSchema.index({
+  "merchantApplication.status": 1,
+});
+
+userSchema.index({
+  "merchantApplication.storeSlug": 1,
+});
 
 // ==========================================
 // MODEL
