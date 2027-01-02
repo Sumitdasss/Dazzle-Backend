@@ -32,6 +32,10 @@ const normalizeText = (value) => {
   return typeof value === "string" ? value.trim() : "";
 };
 
+// ==========================================
+// BUSINESS ADDRESS VALIDATION
+// ==========================================
+
 const validateBusinessAddress = (rawAddress) => {
   const address = parseJSONField(rawAddress, {});
 
@@ -62,7 +66,9 @@ const validateBusinessAddress = (rawAddress) => {
 const validateMerchantPayment = (rawPayment) => {
   const payment = parseJSONField(rawPayment, {});
 
-  const method = normalizeText(payment.paymentMethod).toLowerCase();
+  const method = normalizeText(
+    payment.paymentMethod
+  ).toLowerCase();
 
   if (!["bkash", "nagad", "bank"].includes(method)) {
     throw new Error("Please select a valid payment method.");
@@ -233,7 +239,7 @@ const validateMerchantPayment = (rawPayment) => {
 // ==========================================
 
 const createUniqueStoreSlug = async (storeName, userId) => {
-  let baseSlug = generateSlug(storeName);
+  const baseSlug = generateSlug(storeName);
 
   if (!baseSlug) {
     throw new Error("Invalid store name.");
@@ -258,6 +264,12 @@ const createUniqueStoreSlug = async (storeName, userId) => {
 
   return slug;
 };
+
+// ==========================================
+// REVIEWER INFORMATION SELECT
+// ==========================================
+
+const REVIEWER_FIELDS = "fullName email phone role";
 
 // ==========================================
 // APPLY MERCHANT
@@ -476,8 +488,10 @@ export const applyMerchant = async (req, res) => {
 
       submittedAt: new Date(),
 
+      // RESET PREVIOUS REVIEW INFORMATION
       reviewedBy: null,
       reviewedAt: null,
+      reviewerRole: "",
 
       rejectionReason: "",
       adminNote: "",
@@ -521,9 +535,14 @@ export const getMyApplication = async (req, res) => {
       });
     }
 
-    const user = await User.findById(userId).select(
-      "fullName email phone role merchantApplication"
-    );
+    const user = await User.findById(userId)
+      .select(
+        "fullName email phone role merchantApplication"
+      )
+      .populate({
+        path: "merchantApplication.reviewedBy",
+        select: REVIEWER_FIELDS,
+      });
 
     if (!user) {
       return res.status(404).json({
@@ -534,6 +553,7 @@ export const getMyApplication = async (req, res) => {
 
     return res.status(200).json({
       success: true,
+      application: user.merchantApplication,
       data: user.merchantApplication,
     });
   } catch (error) {
@@ -560,6 +580,7 @@ export const getAllApplications = async (req, res) => {
     } = req.query;
 
     const pageNumber = Math.max(1, Number(page) || 1);
+
     const limitNumber = Math.min(
       100,
       Math.max(1, Number(limit) || 20)
@@ -603,8 +624,30 @@ export const getAllApplications = async (req, res) => {
     const [applications, total] = await Promise.all([
       User.find(filter)
         .select(
-          "fullName email phone role merchantApplication.status merchantApplication.storeName merchantApplication.storeSlug merchantApplication.storeLogo merchantApplication.businessType merchantApplication.businessEmail merchantApplication.businessPhone merchantApplication.submittedAt merchantApplication.reviewedAt merchantApplication.rejectionReason"
+          [
+            "fullName",
+            "email",
+            "phone",
+            "role",
+            "merchantApplication.status",
+            "merchantApplication.storeName",
+            "merchantApplication.storeSlug",
+            "merchantApplication.storeLogo",
+            "merchantApplication.businessType",
+            "merchantApplication.businessEmail",
+            "merchantApplication.businessPhone",
+            "merchantApplication.submittedAt",
+            "merchantApplication.reviewedAt",
+            "merchantApplication.reviewedBy",
+            "merchantApplication.reviewerRole",
+            "merchantApplication.rejectionReason",
+            "merchantApplication.adminNote",
+          ].join(" ")
         )
+        .populate({
+          path: "merchantApplication.reviewedBy",
+          select: REVIEWER_FIELDS,
+        })
         .sort({ "merchantApplication.submittedAt": -1 })
         .skip(skip)
         .limit(limitNumber)
@@ -654,7 +697,11 @@ export const getApplicationById = async (req, res) => {
       )
       .select(
         "+merchantApplication.paymentInformation.bkash.accountNumber +merchantApplication.paymentInformation.nagad.accountNumber +merchantApplication.paymentInformation.bank.accountNumber"
-      );
+      )
+      .populate({
+        path: "merchantApplication.reviewedBy",
+        select: REVIEWER_FIELDS,
+      });
 
     if (!user) {
       return res.status(404).json({
@@ -702,6 +749,24 @@ export const approveApplication = async (req, res) => {
       });
     }
 
+    // --------------------------------------
+    // CHECK REVIEWER
+    // --------------------------------------
+
+    if (!req.user?._id) {
+      return res.status(401).json({
+        success: false,
+        message: "Authentication required.",
+      });
+    }
+
+    if (!["admin", "subadmin"].includes(req.user.role)) {
+      return res.status(403).json({
+        success: false,
+        message: "Only Admin or Subadmin can review applications.",
+      });
+    }
+
     const user = await User.findById(id);
 
     if (!user) {
@@ -734,26 +799,59 @@ export const approveApplication = async (req, res) => {
       });
     }
 
-    application.status = "approved";
-    application.reviewedBy = req.user._id;
-    application.reviewedAt = new Date();
-    application.rejectionReason = "";
-    application.adminNote = normalizeText(req.body.adminNote);
+    // --------------------------------------
+    // SAVE REVIEWER INFORMATION
+    // --------------------------------------
 
+    application.status = "approved";
+
+    application.reviewedBy = req.user._id;
+
+    application.reviewerRole = req.user.role;
+
+    application.reviewedAt = new Date();
+
+    application.rejectionReason = "";
+
+    application.adminNote = normalizeText(
+      req.body?.adminNote
+    );
+
+    // CHANGE CUSTOMER TO MERCHANT
     user.role = "merchant";
 
     await user.save();
 
+    // --------------------------------------
+    // RESPONSE
+    // --------------------------------------
+
     return res.status(200).json({
       success: true,
       message: "Merchant application approved successfully.",
+
       data: {
         userId: user._id,
+
         role: user.role,
+
         status: application.status,
+
         storeName: application.storeName,
+
         storeSlug: application.storeSlug,
+
         reviewedAt: application.reviewedAt,
+
+        reviewer: {
+          id: req.user._id,
+          fullName: req.user.fullName,
+          email: req.user.email,
+          phone: req.user.phone,
+          role: req.user.role,
+        },
+
+        adminNote: application.adminNote,
       },
     });
   } catch (error) {
@@ -781,6 +879,24 @@ export const rejectApplication = async (req, res) => {
       });
     }
 
+    // --------------------------------------
+    // CHECK REVIEWER
+    // --------------------------------------
+
+    if (!req.user?._id) {
+      return res.status(401).json({
+        success: false,
+        message: "Authentication required.",
+      });
+    }
+
+    if (!["admin", "subadmin"].includes(req.user.role)) {
+      return res.status(403).json({
+        success: false,
+        message: "Only Admin or Subadmin can review applications.",
+      });
+    }
+
     const user = await User.findById(id);
 
     if (!user) {
@@ -799,8 +915,12 @@ export const rejectApplication = async (req, res) => {
       });
     }
 
+    // --------------------------------------
+    // REJECTION VALIDATION
+    // --------------------------------------
+
     const rejectionReason = normalizeText(
-      req.body.rejectionReason
+      req.body?.rejectionReason
     );
 
     if (!rejectionReason) {
@@ -817,25 +937,55 @@ export const rejectApplication = async (req, res) => {
       });
     }
 
+    // --------------------------------------
+    // SAVE REVIEWER INFORMATION
+    // --------------------------------------
+
     application.status = "rejected";
+
     application.reviewedBy = req.user._id;
+
+    application.reviewerRole = req.user.role;
+
     application.reviewedAt = new Date();
+
     application.rejectionReason = rejectionReason;
-    application.adminNote = normalizeText(req.body.adminNote);
+
+    application.adminNote = normalizeText(
+      req.body?.adminNote
+    );
 
     // User remains a customer after rejection.
     user.role = "customer";
 
     await user.save();
 
+    // --------------------------------------
+    // RESPONSE
+    // --------------------------------------
+
     return res.status(200).json({
       success: true,
       message: "Merchant application rejected successfully.",
+
       data: {
         userId: user._id,
+
         status: application.status,
+
         rejectionReason: application.rejectionReason,
+
         reviewedAt: application.reviewedAt,
+
+        reviewer: {
+          id: req.user._id,
+          fullName: req.user.fullName,
+          email: req.user.email,
+          phone: req.user.phone,
+          role: req.user.role,
+        },
+
+        adminNote: application.adminNote,
       },
     });
   } catch (error) {

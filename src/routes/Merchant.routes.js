@@ -26,14 +26,14 @@ Merchantrouter.post(
   applyMerchant
 );
 
-// Current user's application
+// Current user's application + Reviewer information
 Merchantrouter.get(
   "/my-application",
   protect,
   getMyApplication
 );
 
-// Admin: all applications
+// Admin / Subadmin: all applications
 Merchantrouter.get(
   "/applications",
   protect,
@@ -41,7 +41,7 @@ Merchantrouter.get(
   getAllApplications
 );
 
-// Admin: application details
+// Admin / Subadmin: application details
 Merchantrouter.get(
   "/application/:id",
   protect,
@@ -49,7 +49,7 @@ Merchantrouter.get(
   getApplicationById
 );
 
-// Admin: approve
+// Admin / Subadmin: approve
 Merchantrouter.patch(
   "/approve/:id",
   protect,
@@ -57,7 +57,7 @@ Merchantrouter.patch(
   approveApplication
 );
 
-// Admin: reject
+// Admin / Subadmin: reject
 Merchantrouter.patch(
   "/reject/:id",
   protect,

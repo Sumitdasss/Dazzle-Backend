@@ -67,14 +67,12 @@ const addressSchema = new mongoose.Schema(
 
 const merchantPaymentInformationSchema = new mongoose.Schema(
   {
-    // SELECTED PAYMENT METHOD
     paymentMethod: {
       type: String,
       enum: ["bkash", "nagad", "bank"],
       required: true,
     },
 
-    // BKASH INFORMATION
     bkash: {
       accountHolderName: {
         type: String,
@@ -96,7 +94,6 @@ const merchantPaymentInformationSchema = new mongoose.Schema(
       },
     },
 
-    // NAGAD INFORMATION
     nagad: {
       accountHolderName: {
         type: String,
@@ -118,7 +115,6 @@ const merchantPaymentInformationSchema = new mongoose.Schema(
       },
     },
 
-    // BANK INFORMATION
     bank: {
       accountHolderName: {
         type: String,
@@ -203,7 +199,7 @@ const merchantApplicationSchema = new mongoose.Schema(
       default: "",
     },
 
-    // SHOP LOGO - CLOUDINARY
+    // SHOP LOGO
     storeLogo: {
       url: {
         type: String,
@@ -302,7 +298,10 @@ const merchantApplicationSchema = new mongoose.Schema(
       default: null,
     },
 
-    // ADMIN REVIEW
+    // ======================================
+    // APPLICATION REVIEWER INFORMATION
+    // ======================================
+
     reviewedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
@@ -314,18 +313,31 @@ const merchantApplicationSchema = new mongoose.Schema(
       default: null,
     },
 
-    rejectionReason: {
+    // REVIEWER ROLE AT THE TIME OF REVIEW
+    reviewerRole: {
       type: String,
+      enum: [
+        "admin",
+        "subadmin",
+        "",
+      ],
       default: "",
-      trim: true,
-      maxlength: 1000,
     },
 
+    // ADMIN / SUBADMIN FEEDBACK
     adminNote: {
       type: String,
       default: "",
       trim: true,
       maxlength: 2000,
+    },
+
+    // REJECTION REASON
+    rejectionReason: {
+      type: String,
+      default: "",
+      trim: true,
+      maxlength: 1000,
     },
   },
   {
@@ -482,6 +494,14 @@ userSchema.index({
 
 userSchema.index({
   "merchantApplication.storeSlug": 1,
+});
+
+userSchema.index({
+  "merchantApplication.reviewedBy": 1,
+});
+
+userSchema.index({
+  "merchantApplication.reviewedAt": -1,
 });
 
 // ==========================================
