@@ -62,6 +62,108 @@ const addressSchema = new mongoose.Schema(
 );
 
 // ==========================================
+// MERCHANT PAYMENT INFORMATION SCHEMA
+// ==========================================
+
+const merchantPaymentInformationSchema = new mongoose.Schema(
+  {
+    // SELECTED PAYMENT METHOD
+    paymentMethod: {
+      type: String,
+      enum: ["bkash", "nagad", "bank"],
+      required: true,
+    },
+
+    // BKASH INFORMATION
+    bkash: {
+      accountHolderName: {
+        type: String,
+        trim: true,
+        default: "",
+      },
+
+      accountNumber: {
+        type: String,
+        trim: true,
+        default: "",
+        select: false,
+      },
+
+      accountType: {
+        type: String,
+        enum: ["personal", "merchant", ""],
+        default: "",
+      },
+    },
+
+    // NAGAD INFORMATION
+    nagad: {
+      accountHolderName: {
+        type: String,
+        trim: true,
+        default: "",
+      },
+
+      accountNumber: {
+        type: String,
+        trim: true,
+        default: "",
+        select: false,
+      },
+
+      accountType: {
+        type: String,
+        enum: ["personal", "merchant", ""],
+        default: "",
+      },
+    },
+
+    // BANK INFORMATION
+    bank: {
+      accountHolderName: {
+        type: String,
+        trim: true,
+        default: "",
+      },
+
+      accountNumber: {
+        type: String,
+        trim: true,
+        default: "",
+        select: false,
+      },
+
+      bankName: {
+        type: String,
+        trim: true,
+        default: "",
+      },
+
+      branchName: {
+        type: String,
+        trim: true,
+        default: "",
+      },
+
+      routingNumber: {
+        type: String,
+        trim: true,
+        default: "",
+      },
+
+      accountType: {
+        type: String,
+        enum: ["savings", "current", ""],
+        default: "",
+      },
+    },
+  },
+  {
+    _id: false,
+  }
+);
+
+// ==========================================
 // MERCHANT APPLICATION SCHEMA
 // ==========================================
 
@@ -190,32 +292,8 @@ const merchantApplicationSchema = new mongoose.Schema(
 
     // PAYMENT INFORMATION
     paymentInformation: {
-      accountHolderName: {
-        type: String,
-        default: "",
-      },
-
-      bankName: {
-        type: String,
-        default: "",
-      },
-
-      accountNumber: {
-        type: String,
-        default: "",
-        select: false,
-      },
-
-      mobileBankingProvider: {
-        type: String,
-        default: "",
-      },
-
-      mobileBankingNumber: {
-        type: String,
-        default: "",
-        select: false,
-      },
+      type: merchantPaymentInformationSchema,
+      default: undefined,
     },
 
     // APPLICATION SUBMISSION
@@ -262,6 +340,7 @@ const merchantApplicationSchema = new mongoose.Schema(
 
 const userSchema = new mongoose.Schema(
   {
+    // PERSONAL INFORMATION
     fullName: {
       type: String,
       required: [true, "Full name is required"],
@@ -360,6 +439,7 @@ const userSchema = new mongoose.Schema(
       default: "active",
     },
 
+    // VERIFICATION
     isEmailVerified: {
       type: Boolean,
       default: false,
@@ -370,6 +450,7 @@ const userSchema = new mongoose.Schema(
       default: false,
     },
 
+    // LAST LOGIN
     lastLogin: {
       type: Date,
       default: null,

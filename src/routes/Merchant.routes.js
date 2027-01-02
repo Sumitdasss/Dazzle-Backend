@@ -1,4 +1,3 @@
-
 import express from "express";
 
 import {
@@ -10,21 +9,16 @@ import {
   rejectApplication,
 } from "../Controller/Merchant.controller.js";
 
-import {
-  merchantLogoUpload,
-} from "../middlewares/upload.js";
+import { merchantLogoUpload } from "../middlewares/upload.js";
 
 import {
   protect,
+  adminAndSubadmin,
 } from "../middlewares/Auth.middleware.js";
 
 const Merchantrouter = express.Router();
 
-// ==========================================
-// CUSTOMER ROUTES
-// ==========================================
-
-// Apply for merchant with shop logo
+// Merchant application
 Merchantrouter.post(
   "/apply",
   protect,
@@ -32,42 +26,42 @@ Merchantrouter.post(
   applyMerchant
 );
 
-// Get own merchant application
+// Current user's application
 Merchantrouter.get(
   "/my-application",
   protect,
   getMyApplication
 );
 
-// ==========================================
-// ADMIN ROUTES
-// ==========================================
-
-// Get all applications
+// Admin: all applications
 Merchantrouter.get(
   "/applications",
   protect,
+  adminAndSubadmin,
   getAllApplications
 );
 
-// Get application details
+// Admin: application details
 Merchantrouter.get(
   "/application/:id",
   protect,
+  adminAndSubadmin,
   getApplicationById
 );
 
-// Approve merchant
+// Admin: approve
 Merchantrouter.patch(
   "/approve/:id",
   protect,
+  adminAndSubadmin,
   approveApplication
 );
 
-// Reject merchant
+// Admin: reject
 Merchantrouter.patch(
   "/reject/:id",
   protect,
+  adminAndSubadmin,
   rejectApplication
 );
 

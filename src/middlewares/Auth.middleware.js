@@ -5,17 +5,13 @@ import User from "../Model/User.model.js";
 // AUTHENTICATION MIDDLEWARE
 // ==========================================
 
-export const isAuthenticated = async (
-  req,
-  res,
-  next
-) => {
+export const isAuthenticated = async (req, res, next) => {
   try {
     // CHECK SESSION
     if (!req.session?.userId) {
       return res.status(401).json({
         success: false,
-        message: "Please login to continue",
+        message: "Please login to continue.",
       });
     }
 
@@ -27,30 +23,39 @@ export const isAuthenticated = async (
     // CHECK USER STATUS
     if (!user || user.status !== "active") {
       return req.session.destroy((error) => {
-        if (error) return next(error);
+        if (error) {
+          console.error("SESSION DESTROY ERROR:", error);
+        }
 
         res.clearCookie(
-          process.env.SESSION_NAME || "dazzle.sid"
+          process.env.SESSION_NAME || "dazzle.sid",
+          {
+            httpOnly: true,
+            secure: process.env.NODE_ENV === "production",
+            sameSite:
+              process.env.NODE_ENV === "production"
+                ? "none"
+                : "lax",
+            path: "/",
+          }
         );
 
         return res.status(401).json({
           success: false,
-          message:
-            "Session expired or account inactive",
+          message: "Session expired or account inactive.",
         });
       });
     }
 
-    // SET USER INFORMATION
+    // UPDATE SESSION ROLE
     req.session.role = user.role;
+
+    // SET AUTHENTICATED USER
     req.user = user;
 
     next();
   } catch (error) {
-    console.error(
-      "AUTHENTICATION ERROR:",
-      error
-    );
+    console.error("AUTHENTICATION ERROR:", error);
 
     next(error);
   }
@@ -68,21 +73,35 @@ export const protect = isAuthenticated;
 
 export const authorizeRoles = (...roles) => {
   return (req, res, next) => {
-    if (!req.user) {
-      return res.status(401).json({
-        success: false,
-        message: "Please login first",
-      });
-    }
+    try {
+      // CHECK AUTHENTICATION
+      if (!req.user) {
+        return res.status(401).json({
+          success: false,
+          message: "Please login first.",
+        });
+      }
 
-    if (!roles.includes(req.user.role)) {
-      return res.status(403).json({
-        success: false,
-        message: "You are not authorized",
-      });
-    }
+      // CHECK ACCOUNT STATUS
+      if (req.user.status !== "active") {
+        return res.status(403).json({
+          success: false,
+          message: "Your account is inactive.",
+        });
+      }
 
-    next();
+      // CHECK ROLE
+      if (!roles.includes(req.user.role)) {
+        return res.status(403).json({
+          success: false,
+          message: "You are not authorized to access this resource.",
+        });
+      }
+
+      next();
+    } catch (error) {
+      next(error);
+    }
   };
 };
 
@@ -111,10 +130,36 @@ export const adminOnly = authorizeRoles(
 );
 
 // ==========================================
+// SUBADMIN ONLY
+// ==========================================
+
+export const subadminOnly = authorizeRoles(
+  "subadmin"
+);
+
+// ==========================================
 // ADMIN + SUBADMIN
 // ==========================================
 
 export const adminAndSubadmin = authorizeRoles(
   "admin",
   "subadmin"
+);
+
+// ==========================================
+// ADMIN + SUBADMIN + EMPLOYEE
+// ==========================================
+
+export const adminSubadminAndEmployee = authorizeRoles(
+  "admin",
+  "subadmin",
+  "employee"
+);
+
+// ==========================================
+// ORDER MANAGER ONLY
+// ==========================================
+
+export const orderManagerOnly = authorizeRoles(
+  "order_manager"
 );
